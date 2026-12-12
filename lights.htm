@@ -67,11 +67,19 @@ input[type=color]{padding:3px}
 .pvdots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.22);transition:width .3s var(--ease),background .3s}
 .pvdots i.act{width:16px;background:var(--text)}
 .zones{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
-.zone{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:14px;user-select:none;cursor:pointer;color:var(--mute);transition:all .28s var(--ease)}
-.zone.on{background:rgba(255,255,255,.14);color:var(--text);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
-.zone:active{transform:scale(.95)}
-.zone:not(.on){color:#ffb4b4;background:rgba(255,107,107,.10);border-color:rgba(255,107,107,.45)}
-.zone:not(.on) .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+/* zone buttons: tap = that zone on/off, long-press = pause edits to it */
+.zone{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 14px 9px 10px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--line);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;color:var(--mute);transition:all .28s var(--ease)}
+.zone .pw{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);flex:none;transition:all .28s var(--ease)}
+.zone .pw svg{width:16px;height:16px}
+.zone .zt{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.zone .zt b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zone .zt small{font-size:11.5px;color:var(--mute);display:flex;align-items:center;gap:5px}
+.zone.lit{background:rgba(255,255,255,.12);color:var(--text);border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.zone.lit .pw{background:var(--acc);color:#2b1d02;box-shadow:0 0 14px rgba(242,196,109,.45)}
+.zone:active{transform:scale(.96)}
+.zone.paused{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.09)}
+.zone.paused .zt small{color:#ffb4b4}
+.zone.holding{transform:scale(.94);border-color:rgba(255,107,107,.6)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--mute)}
 .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.bad{background:var(--bad)}
 .bri{display:flex;align-items:center;gap:12px;margin-top:10px;padding:6px 16px;border-radius:20px}
@@ -216,6 +224,20 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translate(-50%,14px) scale(.96);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s,transform .35s var(--ease);pointer-events:none;z-index:9;white-space:nowrap}
 .toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+/* unfolded foldables and tablets: two columns. The house, zones and brightness stay pinned on the left
+   (showing every zone at once), the page scrolls on the right, and Setup/Calendar keep the house visible. */
+@media (min-width:700px){
+  body:not(.widget){max-width:1080px;padding:0 24px calc(env(safe-area-inset-bottom) + 108px);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);column-gap:28px;align-items:start}
+  body:not(.widget) .top{grid-column:1/-1}
+  body:not(.widget) .heroarea{grid-column:1;grid-row:2;position:sticky;top:calc(env(safe-area-inset-top) + 92px);display:block!important;margin:14px 0 0;padding:6px 10px 14px;border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 12px 32px rgba(0,0,0,.25)}
+  body:not(.widget) .heroarea .zones,body:not(.widget) .heroarea .bri{display:flex!important}
+  body:not(.widget) .heroarea .pv{margin:0}
+  body:not(.widget) .pvdots{visibility:hidden}
+  body:not(.widget) .page{grid-column:2;grid-row:2;min-width:0}
+  body:not(.widget) .qgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  body:not(.widget) .list{max-height:60vh}
+}
+.wide-only{display:none}
 @media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -385,7 +407,7 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 
 <script>
 "use strict";
-const ICON = {"home": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12l-2 0l9 -9l9 9l-2 0\"/><path d=\"M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7\"/></svg>", "sparkles": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z\"/></svg>", "brush": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 21v-4a4 4 0 1 1 4 4h-4\"/><path d=\"M21 3a16 16 0 0 0 -12.8 10.2\"/><path d=\"M21 3a16 16 0 0 1 -10.2 12.8\"/><path d=\"M10.6 9a9 9 0 0 1 4.4 4.4\"/></svg>", "calendar": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z\"/><path d=\"M16 3v4\"/><path d=\"M8 3v4\"/><path d=\"M4 11h16\"/></svg>", "gear": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z\"/><path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\"/></svg>", "refresh": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4\"/><path d=\"M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4\"/></svg>", "back": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 6l-6 6l6 6\"/></svg>", "palette": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25\"/><path d=\"M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/></svg>", "wave": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 7c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 17c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 12c3 -2 6 -2 9 0s6 2 9 0\"/></svg>", "moon": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z\"/></svg>", "sun": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\"/><path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\"/></svg>", "trash": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7l16 0\"/><path d=\"M10 11l0 6\"/><path d=\"M14 11l0 6\"/><path d=\"M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12\"/><path d=\"M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3\"/></svg>", "bulb": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7\"/><path d=\"M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3\"/><path d=\"M9.7 17l4.6 0\"/></svg>"};
+const ICON = {"home": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12l-2 0l9 -9l9 9l-2 0\"/><path d=\"M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7\"/></svg>", "sparkles": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z\"/></svg>", "brush": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 21v-4a4 4 0 1 1 4 4h-4\"/><path d=\"M21 3a16 16 0 0 0 -12.8 10.2\"/><path d=\"M21 3a16 16 0 0 1 -10.2 12.8\"/><path d=\"M10.6 9a9 9 0 0 1 4.4 4.4\"/></svg>", "calendar": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z\"/><path d=\"M16 3v4\"/><path d=\"M8 3v4\"/><path d=\"M4 11h16\"/></svg>", "gear": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z\"/><path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\"/></svg>", "refresh": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4\"/><path d=\"M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4\"/></svg>", "back": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 6l-6 6l6 6\"/></svg>", "palette": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25\"/><path d=\"M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/></svg>", "wave": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 7c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 17c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 12c3 -2 6 -2 9 0s6 2 9 0\"/></svg>", "moon": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z\"/></svg>", "sun": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\"/><path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\"/></svg>", "trash": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7l16 0\"/><path d=\"M10 11l0 6\"/><path d=\"M14 11l0 6\"/><path d=\"M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12\"/><path d=\"M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3\"/></svg>", "power": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 6a7.75 7.75 0 1 0 10 0\"/><path d=\"M12 4l0 8\"/></svg>", "bulb": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7\"/><path d=\"M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3\"/><path d=\"M9.7 17l4.6 0\"/></svg>"};
 const $ = s => document.querySelector(s);
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('hl.'+k); return v ? JSON.parse(v) : d; }catch{ return d; } },
@@ -431,7 +453,7 @@ async function send(body){
   }));
   const failed = res.filter(r => r.status === 'rejected').length;
   if (failed) toast(`${failed} zone${failed>1?'s':''} didn't respond`);
-  renderStatus();
+  renderZones(); renderStatus();
 }
 
 // debounce helper for sliders
@@ -462,14 +484,32 @@ async function refreshStates(){
 /* ---------- rendering ---------- */
 function renderAll(){ renderZones(); renderStatus(); renderScenes(); renderColor(); renderFx(); renderTimers(); renderSettings(); renderQuick(); requestAnimationFrame(movePill); }
 
+async function zonePower(z){
+  if (z.online === false){ toast(`${z.name} is offline`); return; }
+  const segsOff = z.state && z.state.seg && z.state.seg.every(g => g.on === false);
+  const body = isLit(z.state) ? {on:false} : segsOff ? segPatch(z, {}) : {on:true};
+  try{ z.state = await api(z, '/json/state', {...body, v:true}); z.online = true; }
+  catch{ toast(`${z.name} didn't respond`); }
+  renderZones(); renderStatus();
+}
 function renderZones(){
   $('#zones').innerHTML = '';
   zones.forEach(z => {
     const el = document.createElement('div');
-    el.className = 'zone' + (z.sel ? ' on' : '');
-    const leds = z.info ? ` · ${z.info.leds.count}` : '';
-    el.innerHTML = `<span class="dot ${z.online ? 'ok' : z.online === false ? 'bad' : ''}"></span>${esc(z.name)}<span class="mute">${leds}</span>`;
-    el.onclick = () => { z.sel = !z.sel; saveZones(); renderZones(); renderStatus(); showView(zones.indexOf(z)); };
+    const lit = isLit(z.state), off = z.online === false;
+    el.className = 'zone' + (lit ? ' lit' : '') + (z.sel ? '' : ' paused');
+    const sub = off ? 'Offline' : (lit ? 'On' : 'Off') + (z.sel ? '' : ' · Paused');
+    el.innerHTML = `<span class="pw">${ICON.power}</span><span class="zt"><b>${esc(z.name)}</b><small><span class="dot ${z.online ? 'ok' : off ? 'bad' : ''}"></span>${sub}</small></span>`;
+    // tap: turn this zone on/off.  long-press: pause/unpause edits (scenes, colors, brightness skip it)
+    let timer = null, longDone = false;
+    el.addEventListener('pointerdown', () => { longDone = false; el.classList.add('holding');
+      timer = setTimeout(() => { longDone = true; el.classList.remove('holding'); navigator.vibrate && navigator.vibrate(15);
+        z.sel = !z.sel; saveZones(); renderZones(); renderStatus();
+        toast(z.sel ? `${z.name} is back in your edits` : `${z.name} paused — edits skip it`); }, 500); });
+    const cancel = () => { clearTimeout(timer); el.classList.remove('holding'); };
+    el.addEventListener('pointerup', cancel); el.addEventListener('pointerleave', cancel); el.addEventListener('pointercancel', cancel);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.onclick = () => { if (longDone) return; showView(zones.indexOf(z)); zonePower(z); };
     $('#zones').appendChild(el);
   });  renderPvDots();
 }
@@ -1258,8 +1298,9 @@ const WIDGET = /[?&]widget\b/.test(location.search);
 if (WIDGET){ document.body.classList.add('widget'); setInterval(renderHaSched, 60000); }
 let pvOn = WIDGET || LS.get('pv', true);
 const cv = $('#pv'), cx = cv.getContext('2d');
+const pvAll = () => !WIDGET && innerWidth >= 700 && zones.length > 1;
 function sizePv(){
-  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 340, h = Math.round(w * 0.56);
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 340, h = Math.round(w * 0.56 * (pvAll() ? zones.length : 1));
   cv.style.height = h + 'px'; cv.width = w * dpr; cv.height = h * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 // n bulbs spread evenly by length over several separate runs (no bulbs on the jumps between runs)
@@ -1289,8 +1330,11 @@ function drawPv(){
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   cx.clearRect(0, 0, w, h);
   if (pvView >= zones.length) pvView = 0;
+  const all = pvAll(), H = h;
   zones.forEach((z, zi) => {
-    if (zi !== pvView) return;
+    if (!all && zi !== pvView) return;
+    const h = all ? H / zones.length : H;
+    const dpr = window.devicePixelRatio || 1; cx.setTransform(dpr, 0, 0, dpr, 0, all ? zi * h * dpr : 0);
     const sh = shapeFor(z, zi);
     const dm = designMode();
     const leds = dm ? (z.sel ? designFrame(Math.min(400, (z.info && z.info.leds.count) || 150), performance.now() / 1000) : null) : z.live;
@@ -1308,8 +1352,8 @@ function drawPv(){
     cx.strokeStyle = 'rgba(255,255,255,.10)'; cx.lineWidth = 1.5;
     sh.runs.forEach(run => { cx.beginPath(); run.forEach(([x, y], i) => i ? cx.lineTo(x*w, y*h) : cx.moveTo(x*w, y*h)); cx.stroke(); });
     cx.fillStyle = '#8b96a5'; cx.font = '11px -apple-system,Segoe UI,sans-serif';
-    const note = z.online === false ? 'Offline' : z.sel ? '' : 'Not selected';
-    if (note){ cx.fillStyle = z.online === false ? '#ff6b6b' : '#ffb4b4'; cx.fillText(note, sh.label[0]*w, sh.label[1]*h); }
+    const note = (all ? z.name + (z.online === false ? ' · Offline' : z.sel ? '' : ' · Paused') : '') || (z.online === false ? 'Offline' : z.sel ? '' : 'Paused');
+    if (note){ cx.fillStyle = z.online === false ? '#ff6b6b' : !z.sel ? '#ffb4b4' : '#8b96a5'; cx.fillText(note, sh.label[0]*w, sh.label[1]*h); }
     cx.restore();
     if (!leds || !leds.length) return;
     const pts = pathPoints(sh.runs, w, h, leds.length);
@@ -1322,6 +1366,7 @@ function drawPv(){
       cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
     });
   });
+  cx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
   if (designMode()){
     cx.save(); cx.fillStyle = '#f5b14c'; cx.font = '600 12px -apple-system,Segoe UI,sans-serif'; cx.textAlign = 'right';
     cx.fillText('Preview of your design', w - 8, 16); cx.restore();
