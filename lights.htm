@@ -61,10 +61,16 @@ input[type=color]{padding:3px}
 .pvbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute);padding:0 8px}
 .pvbar .dot{display:inline-block;margin-right:6px;vertical-align:1px}
 .link{background:none;border:none;padding:4px;color:var(--mute);font-size:12px}
+.pvbar > span:first-child,.pvbar .link{flex:1}.pvbar .link{text-align:right}
+.pvdots{display:flex;gap:6px}
+.pvdots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.22);transition:width .3s var(--ease),background .3s}
+.pvdots i.act{width:16px;background:var(--text)}
 .zones{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .zone{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:14px;user-select:none;cursor:pointer;color:var(--mute);transition:all .28s var(--ease)}
 .zone.on{background:rgba(255,255,255,.14);color:var(--text);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 .zone:active{transform:scale(.95)}
+.zone:not(.on){color:#ffb4b4;background:rgba(255,107,107,.10);border-color:rgba(255,107,107,.45)}
+.zone:not(.on) .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--mute)}
 .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.bad{background:var(--bad)}
 .bri{display:flex;align-items:center;gap:12px;margin-top:10px;padding:6px 16px;border-radius:20px}
@@ -222,7 +228,7 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 <div class="heroarea">
   <div class="pv" id="pvCard">
     <canvas id="pv"></canvas>
-    <div class="pvbar"><span><span class="dot ok" id="pvDot"></span>Live view</span><button class="link" id="pvToggle">Hide</button></div>
+    <div class="pvbar"><span><span class="dot ok" id="pvDot"></span><span id="pvName">Live view</span></span><span class="pvdots" id="pvDots"></span><button class="link" id="pvToggle">Hide</button></div>
   </div>
   <div class="winfo" id="wInfo"></div>
   <div class="zones" id="zones"></div>
@@ -455,9 +461,9 @@ function renderZones(){
     el.className = 'zone' + (z.sel ? ' on' : '');
     const leds = z.info ? ` · ${z.info.leds.count}` : '';
     el.innerHTML = `<span class="dot ${z.online ? 'ok' : z.online === false ? 'bad' : ''}"></span>${esc(z.name)}<span class="mute">${leds}</span>`;
-    el.onclick = () => { z.sel = !z.sel; saveZones(); renderZones(); renderStatus(); };
+    el.onclick = () => { z.sel = !z.sel; saveZones(); renderZones(); renderStatus(); showView(zones.indexOf(z)); };
     $('#zones').appendChild(el);
-  });
+  });  renderPvDots();
 }
 
 function greeting(){ if (WIDGET) return 'Outdoor lights'; const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
@@ -479,6 +485,7 @@ function updateAmbient(){
 // "Lit" = master on AND at least one segment on (installer's "Lights off" preset turns segments off, not the master)
 const isLit = s => !!(s && s.on && s.seg && s.seg.some(g => g.on !== false));
 function renderStatus(){
+  noteRecent();
   const z = primary(); const s = z && z.state;
   const lit = active().some(a => isLit(a.state));
   $('#power').classList.toggle('lit', lit);
@@ -979,6 +986,13 @@ window.addEventListener('resize', movePill);
 document.body.dataset.page = 'home';
 
 /* ---------- home: quick scenes ---------- */
+/* scenes you start (from anywhere: this app, Home Assistant, the schedule) are remembered for Quick scenes */
+let recent = LS.get('recent', []);
+function noteRecent(){
+  const z = primary(), ps = z && z.state && isLit(z.state) ? z.state.ps : null;
+  if (ps == null || ps < 1 || recent[0] === ps) return;
+  recent = [ps, ...recent.filter(id => id !== ps)].slice(0, 4); LS.set('recent', recent); renderQuick();
+}
 function renderQuick(){
   const box = $('#quick'); if (!box) return;
   const scenes = allScenes(), items = [];
@@ -987,6 +1001,7 @@ function renderQuick(){
   if (t) items.push({label:'Tonight', sub:t.n, id:t.id, cols:sceneColors(t.p)});
   items.push({label:'Warm white', sub:'Every bulb', white:true, cols:['#ffc98a']});
   const add = (s, sub) => { if (s && !items.some(i => i.id === s.id)) items.push({label:s.n, sub, id:s.id, cols:sceneColors(s.p)}); };
+  recent.forEach((id, i) => add(scenes.find(s => s.id === id), i === 0 && id === curPs ? 'Playing now' : 'Recently played'));
   favs.forEach(id => add(scenes.find(s => s.id === id), 'Favorite'));
   myPats.forEach(p => add(scenes.find(s => s.id === p.id), 'Your pattern'));
   if (items.length < 4) ['ACCENT 3', '2 Warm White'].forEach(n => add(scenes.find(s => s.n === n), 'Scene'));
@@ -1205,10 +1220,31 @@ const SHAPES = {
     ],
     label: [.03, .84],
   },
-  line: {runs:[[[.08,.905],[.92,.905]]], label:[.08, .98]},
+  // Back Patio: drawn generically for now (back wall, patio cover, slider door) until traced from a photo
+  patio: {
+    runs: [[[.06,.34],[.94,.34]]],
+    body: [[[.06,.36],[.94,.36],[.94,.92],[.06,.92]]],
+    holes: [[[.14,.50],[.40,.50],[.40,.92],[.14,.92]], [[.58,.50],[.82,.50],[.82,.72],[.58,.72]]],
+    label: [.06, .985],
+  },
 };
-const shapeFor = (z, i) => z.ip === '192.168.1.235' ? SHAPES.house : z.ip === '192.168.1.120' ? SHAPES.line
-  : i === 0 ? SHAPES.house : SHAPES.line;
+const shapeFor = (z, i) => z.ip === '192.168.1.235' ? SHAPES.house : z.ip === '192.168.1.120' ? SHAPES.patio
+  : i === 0 ? SHAPES.house : SHAPES.patio;
+/* one zone on the preview at a time: swipe or tap the house to flip, or tap a zone pill */
+let pvView = 0;
+function showView(i, dir){
+  if (!zones.length) return;
+  i = (i + zones.length) % zones.length; if (i === pvView && dir !== undefined) return;
+  const d = dir === undefined ? (i > pvView ? 1 : -1) : dir; pvView = i;
+  renderPvDots(); drawPv();
+  if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+    cv.animate([{opacity:0, transform:`translateX(${d*24}px)`}, {opacity:1, transform:'none'}], {duration:320, easing:'cubic-bezier(.2,.8,.2,1)'});
+}
+function renderPvDots(){
+  const el = $('#pvDots'); if (!el) return;
+  el.innerHTML = zones.map((z, i) => `<i class="${i === pvView ? 'act' : ''}"></i>`).join('');
+  $('#pvName').textContent = zones[pvView] ? zones[pvView].name : 'Live view';
+}
 const WIDGET = /[?&]widget\b/.test(location.search);
 if (WIDGET){ document.body.classList.add('widget'); setInterval(renderHaSched, 60000); }
 let pvOn = WIDGET || LS.get('pv', true);
@@ -1243,7 +1279,9 @@ function avgColor(leds){
 function drawPv(){
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   cx.clearRect(0, 0, w, h);
+  if (pvView >= zones.length) pvView = 0;
   zones.forEach((z, zi) => {
+    if (zi !== pvView) return;
     const sh = shapeFor(z, zi);
     const dm = designMode();
     const leds = dm ? (z.sel ? designFrame(Math.min(400, (z.info && z.info.leds.count) || 150), performance.now() / 1000) : null) : z.live;
@@ -1321,6 +1359,16 @@ async function pvLoop(){
 function applyPvVisibility(){
   cv.style.display = pvOn ? 'block' : 'none'; $('#pvToggle').textContent = pvOn ? 'Hide' : 'Show';
   if (pvOn){ sizePv(); drawPv(); }
+}
+// swipe left/right on the house, or tap it, to flip between zones
+{ let sx = null, sy = 0;
+  cv.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+  cv.addEventListener('pointerup', e => {
+    if (sx === null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) showView(pvView + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) showView(pvView + 1, 1);
+  });
+  cv.style.touchAction = 'pan-y'; cv.style.cursor = 'pointer';
 }
 $('#pvToggle').onclick = () => { pvOn = !pvOn; LS.set('pv', pvOn); applyPvVisibility(); };
 window.addEventListener('resize', () => { if (pvOn){ sizePv(); drawPv(); } });
