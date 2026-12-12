@@ -63,6 +63,7 @@ input[type=color]{padding:3px}
 .link{background:none;border:none;padding:4px;color:var(--mute);font-size:12px}
 .pvbar > span:first-child,.pvbar .link{flex:1}.pvbar .link{text-align:right}
 .pvdots{display:flex;gap:6px}
+#pvName{display:none} /* the zone buttons below already name the zones */
 .pvdots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.22);transition:width .3s var(--ease),background .3s}
 .pvdots i.act{width:16px;background:var(--text)}
 .zones{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
@@ -1197,7 +1198,7 @@ function renderMine(){
    We draw each zone along a simple outline: the front roofline, and a straight run for the patio. */
 /* The front is traced from a photo of the house (857 px wide, roof peak at y 765, garage bottom at 1230)
    and scaled into the top of the canvas. "runs" are the light lines; bulbs are spread along them by length. */
-const PH = (x, y) => [.02 + x / 857 * .96, .03 + (y - 765) / 465 * .72];
+const PH = (x, y) => [.02 + x / 857 * .96, .04 + (y - 765) / 465 * .85];
 const PHR = (x1, y1, x2, y2) => [PH(x1, y1), PH(x2, y1), PH(x2, y2), PH(x1, y2)];
 const SHAPES = {
   house: {
@@ -1218,7 +1219,7 @@ const SHAPES = {
       PHR(132,983,260,1066),                                           // front window
       PHR(150,832,258,915), PHR(350,858,398,915), PHR(522,880,585,945), PHR(632,885,695,948), // upstairs windows
     ],
-    label: [.03, .84],
+    label: [.03, .975],
   },
   // Back Patio: drawn generically for now (back wall, patio cover, slider door) until traced from a photo
   patio: {
@@ -1250,7 +1251,7 @@ if (WIDGET){ document.body.classList.add('widget'); setInterval(renderHaSched, 6
 let pvOn = WIDGET || LS.get('pv', true);
 const cv = $('#pv'), cx = cv.getContext('2d');
 function sizePv(){
-  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 340, h = Math.round(w * 0.66);
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 340, h = Math.round(w * 0.56);
   cv.style.height = h + 'px'; cv.width = w * dpr; cv.height = h * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 // n bulbs spread evenly by length over several separate runs (no bulbs on the jumps between runs)
@@ -1299,7 +1300,8 @@ function drawPv(){
     cx.strokeStyle = 'rgba(255,255,255,.10)'; cx.lineWidth = 1.5;
     sh.runs.forEach(run => { cx.beginPath(); run.forEach(([x, y], i) => i ? cx.lineTo(x*w, y*h) : cx.moveTo(x*w, y*h)); cx.stroke(); });
     cx.fillStyle = '#8b96a5'; cx.font = '11px -apple-system,Segoe UI,sans-serif';
-    cx.fillText(z.name + (z.online === false ? ' · offline' : z.sel ? '' : ' · not selected'), sh.label[0]*w, sh.label[1]*h);
+    const note = z.online === false ? 'Offline' : z.sel ? '' : 'Not selected';
+    if (note){ cx.fillStyle = z.online === false ? '#ff6b6b' : '#ffb4b4'; cx.fillText(note, sh.label[0]*w, sh.label[1]*h); }
     cx.restore();
     if (!leds || !leds.length) return;
     const pts = pathPoints(sh.runs, w, h, leds.length);
