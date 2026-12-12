@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- roofline -->
+    <path android:strokeColor="#F5B14C" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M30,58 L54,36 L78,58" />
+    <!-- bulbs along the eaves -->
+    <path android:fillColor="#FFD58A" android:pathData="M36,64 a4,4 0 1,0 0.1,0z" />
+    <path android:fillColor="#F5B14C" android:pathData="M46,64 a4,4 0 1,0 0.1,0z" />
+    <path android:fillColor="#FFD58A" android:pathData="M56,64 a4,4 0 1,0 0.1,0z" />
+    <path android:fillColor="#F5B14C" android:pathData="M66,64 a4,4 0 1,0 0.1,0z" />
+    <path android:fillColor="#FFD58A" android:pathData="M76,64 a4,4 0 1,0 0.1,0z" />
+</vector>

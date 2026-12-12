@@ -1,0 +1,7 @@
+android/build/
+android/assets/index.html
+*.apk
+*.idsig
+*.keystore
+*.keystore.pass
+.claude/

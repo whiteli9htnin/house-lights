@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="House Lights">
+<meta name="theme-color" content="#06070a">
+<title>House Lights</title>
+<style>
+:root{
+  --bg:#06070a;--text:#f2f4f7;--mute:#8d939d;--acc:#f2c46d;--acc2:#ffe0a3;--ok:#4cd98a;--bad:#ff6b6b;
+  --line:rgba(255,255,255,.09);--r:22px;--ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:0 16px calc(env(safe-area-inset-bottom) + 108px);max-width:640px;margin:0 auto;min-height:100vh;background:transparent}
+
+/* ambient light: soft blobs tinted by what the lights are showing */
+.ambient{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.ambient i{position:absolute;width:75vmax;height:75vmax;border-radius:50%;filter:blur(90px);opacity:.30;background:#2a2f3a;transition:background 1.4s var(--ease),opacity 1.4s var(--ease)}
+.ambient i:nth-child(1){left:-32vmax;top:-38vmax}
+.ambient i:nth-child(2){right:-40vmax;top:6vmax;opacity:.2}
+.ambient i:nth-child(3){left:-12vmax;bottom:-50vmax;opacity:.16}
+body.off .ambient i{opacity:.07}
+
+/* liquid glass */
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 1px rgba(255,255,255,.04),0 12px 32px rgba(0,0,0,.3)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+h1{font-size:30px;font-weight:650;letter-spacing:-.02em;margin:20px 2px 14px}
+h2{font-size:14px;font-weight:600;color:var(--mute);margin:24px 4px 10px}
+button{font:inherit;color:inherit;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:10px 14px;cursor:pointer;transition:transform .14s var(--ease),background .25s,border-color .25s,color .25s,box-shadow .25s}
+button:active{transform:scale(.96)}
+input,select{font:inherit;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;transition:border-color .2s,background .2s}
+input:focus,select:focus{border-color:rgba(242,196,109,.55);background:rgba(255,255,255,.09)}
+select option{background:#15171c;color:var(--text)}
+input[type=color]{padding:3px}
+.card{background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:var(--r);padding:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1}
+.mute{color:var(--mute);font-size:13px}
+.iconbtn{background:none;border:none;padding:8px;color:var(--mute);display:inline-grid;place-items:center;border-radius:12px}
+.iconbtn:hover{color:var(--text)}
+.primary{background:var(--acc);color:#2b1d02;border-color:transparent;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 20px rgba(242,196,109,.22)}
+.primary:disabled{opacity:.5;box-shadow:none}
+
+/* top bar */
+.top{position:sticky;top:calc(env(safe-area-inset-top) + 8px);z-index:6;display:flex;align-items:center;gap:2px;margin:8px -6px 0;padding:10px 10px 10px 16px;border-radius:24px}
+.hello{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.status{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48vw;transition:color .3s}
+.switch{width:54px;height:32px;border-radius:999px;padding:0;position:relative;background:rgba(255,255,255,.12);border:1px solid var(--line);margin-left:6px;flex:none}
+.switch i{position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .34s var(--ease)}
+.switch.lit{background:var(--acc);border-color:transparent;box-shadow:0 0 20px rgba(242,196,109,.35)}
+.switch.lit i{transform:translateX(22px)}
+
+/* hero */
+.pv{margin:12px -6px 0}
+#pv{width:100%;display:block}
+.pvbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute);padding:0 8px}
+.pvbar .dot{display:inline-block;margin-right:6px;vertical-align:1px}
+.link{background:none;border:none;padding:4px;color:var(--mute);font-size:12px}
+.zones{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.zone{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:14px;user-select:none;cursor:pointer;color:var(--mute);transition:all .28s var(--ease)}
+.zone.on{background:rgba(255,255,255,.14);color:var(--text);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.zone:active{transform:scale(.95)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.bad{background:var(--bad)}
+.bri{display:flex;align-items:center;gap:12px;margin-top:10px;padding:6px 16px;border-radius:20px}
+.bri svg{color:var(--acc)}
+#briv{font-size:13px;color:var(--mute);min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+body[data-page=sched] .heroarea,body[data-page=set] .heroarea{display:none}
+/* on Design the house preview stays pinned under the top bar while you edit */
+body[data-page=design] .heroarea{position:sticky;top:calc(env(safe-area-inset-top) + 84px);z-index:5;margin:10px -8px 0;padding:2px 6px 4px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.04));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 12px 32px rgba(0,0,0,.3)}
+body[data-page=design] .heroarea .pv{margin:0}
+body[data-page=design] .zones,body[data-page=design] .bri{display:none}
+
+/* widget mode (lights.htm?widget): a compact card for the Home Assistant dashboard */
+.winfo{display:none}
+body.widget{padding:8px 10px 10px;max-width:none}
+body.widget .top{position:static;margin:0;padding:8px 8px 8px 14px;border-radius:20px}
+body.widget .top .iconbtn,body.widget .zones,body.widget .bri,body.widget .page,body.widget .tabs,body.widget .pvbar{display:none!important}
+body.widget .hello{font-size:16px}
+body.widget .pv{margin:6px -4px 0}
+body.widget .winfo{display:flex;gap:8px;margin-top:4px}
+.winfo > div{flex:1;min-width:0;padding:8px 12px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.winfo small{display:block;font-size:11px;color:var(--mute)}
+.winfo b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.winfo .now{border-color:rgba(242,196,109,.45);background:rgba(242,196,109,.1)}
+
+/* sliders */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;padding:0;border:none}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--acc) 0 var(--v,50%),rgba(255,255,255,.13) var(--v,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;margin-top:-8px;box-shadow:0 2px 10px rgba(0,0,0,.45);transition:transform .15s var(--ease)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18)}
+input[type=range]::-moz-range-track{height:8px;border-radius:99px;background:rgba(255,255,255,.13)}
+input[type=range]::-moz-range-progress{height:8px;border-radius:99px;background:var(--acc)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:none}
+.sl label{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:6px 2px -2px}
+
+/* floating tab bar */
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 12px);width:min(420px,calc(100% - 28px));display:flex;padding:6px;border-radius:30px;z-index:6}
+.tabs button{flex:1;background:none;border:none;color:var(--mute);font-size:11px;font-weight:500;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;border-radius:24px;position:relative;z-index:1;transition:color .3s}
+.tabs button.act{color:var(--text)}
+.tabs button.act svg{color:var(--acc)}
+.tabpill{position:absolute;top:6px;bottom:6px;left:0;width:0;border-radius:24px;background:rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);transition:transform .42s var(--ease),width .42s var(--ease),opacity .25s}
+
+/* pages */
+.page{display:none}
+.page.act{display:block}
+.page.in{animation:pin .34s var(--ease)}
+.page.push{animation:ppush .36s var(--ease)}
+@keyframes pin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes ppush{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+.sub{display:flex;align-items:center;gap:0;margin:18px 0 6px -8px}
+.sub h1{margin:0}
+
+/* home */
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qtile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;border-radius:20px;min-height:86px;background:rgba(255,255,255,.05);box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.qtile b{font-weight:600;font-size:15px;line-height:1.25}
+.qtile small{color:var(--mute);font-size:12px}
+.qtile .sw{display:flex;gap:5px;margin-top:auto;padding-top:6px}
+.qtile > svg{color:var(--acc);margin-bottom:2px}
+.qtile.cur{background:rgba(242,196,109,.12);border-color:rgba(242,196,109,.45)}
+.sw i{width:11px;height:11px;border-radius:50%;display:inline-block}
+
+/* chips */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 14px;border-radius:999px;font-size:14px;color:var(--mute);background:rgba(255,255,255,.05)}
+.chip.act{background:rgba(255,255,255,.16);color:var(--text);border-color:rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+
+/* scenes */
+.search{width:100%;margin-bottom:10px;border-radius:14px;padding:11px 14px}
+.grid{display:flex;flex-direction:column;gap:6px}
+.scene{display:flex;align-items:center;gap:10px;text-align:left;padding:13px 10px 13px 16px;border-radius:16px;background:rgba(255,255,255,.04);content-visibility:auto;contain-intrinsic-size:auto 50px}
+.scene .nm{font-size:15px;font-weight:500;flex:1}
+.scene .sw{display:flex;gap:4px}
+.scene .star{background:none;border:none;padding:2px 6px;font-size:17px;color:var(--mute)}
+.scene .star.on{color:var(--acc)}
+.scene.cur{background:rgba(242,196,109,.12);border-color:rgba(242,196,109,.45)}
+.scene.cur .nm:after{content:"Playing now";display:block;font-size:11px;color:var(--acc);font-weight:500;margin-top:1px}
+
+/* color */
+.swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.swatches button{aspect-ratio:1;border-radius:50%;padding:0;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 2px 3px rgba(255,255,255,.35),0 4px 12px rgba(0,0,0,.3)}
+.whites{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.whites button{font-size:13px;font-weight:600;padding:12px 4px;border-radius:14px;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.picker{width:100%;height:56px;border-radius:16px}
+
+/* effects */
+.list{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;border-radius:16px}
+.list button{text-align:left;padding:12px 14px;background:rgba(255,255,255,.04);flex:none}
+.list button.act{border-color:rgba(242,196,109,.5);color:var(--acc2);background:rgba(242,196,109,.1)}
+
+/* backup timers */
+.timer{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;padding:12px;margin-bottom:8px}
+.timer select,.timer input{width:100%}
+.timer .dates{gap:4px}
+.timer .dates select{flex:1;min-width:0;width:auto;padding:8px 4px}
+.timer .dates input{width:46px!important;padding:8px 4px;text-align:center}
+.toggle{position:relative;width:48px;height:28px;flex:none}
+.toggle input{opacity:0;width:0;height:0}
+.toggle i{position:absolute;inset:0;background:rgba(255,255,255,.12);border-radius:999px;transition:background .3s}
+.toggle i:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .32s var(--ease)}
+.toggle input:checked+i{background:var(--acc)}
+.toggle input:checked+i:before{transform:translateX(20px)}
+.days{display:flex;gap:4px}
+.days button{padding:6px 0;flex:1;font-size:12px;border-radius:8px}
+.days button.on{background:var(--acc);color:#2a1a00;border-color:var(--acc)}
+details summary{cursor:pointer;padding:6px 4px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary:before{content:"›";display:inline-block;margin-right:8px;transition:transform .25s var(--ease)}
+details[open] summary:before{transform:rotate(90deg)}
+details[open] > :not(summary){animation:pin .3s var(--ease)}
+
+/* pattern designer */
+.pdseq{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pdseq .sw{width:46px;height:46px;border-radius:14px;border:1px solid rgba(255,255,255,.18);position:relative;padding:0;box-shadow:inset 0 2px 3px rgba(255,255,255,.3)}
+.pdseq .sw.sel{outline:2px solid var(--acc);outline-offset:3px}
+.pdseq .sw.off{background:repeating-linear-gradient(45deg,#1b1d22 0 6px,#2a2d33 6px 12px)!important}
+.pdseq .sw b{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:rgba(20,22,27,.9);border:1px solid var(--line);color:#fff;font-size:10px;line-height:18px;text-align:center}
+.pdseq .add{width:46px;height:46px;border-radius:14px;font-size:22px;padding:0;color:var(--mute)}
+.pdpal{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.pdpal button{aspect-ratio:1;border-radius:50%;padding:0;border:1px solid rgba(255,255,255,.18);font-size:10px;color:#2a1a00;box-shadow:inset 0 2px 3px rgba(255,255,255,.35)}
+.mine{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:6px}
+.mine .sw i{margin-right:3px}
+
+/* holiday calendar */
+.cal{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center;padding:12px;margin-bottom:8px;transition:opacity .3s}
+.cal .full{grid-column:1/-1}
+.cal input,.cal select{min-width:0;width:100%}
+.cal .when{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cal .when select,.cal .when input{width:auto;flex:1 1 70px;padding:8px 6px}
+.cal .when input[type=number]{flex:0 0 54px;text-align:center}
+.cal.dis{opacity:.5}
+.upd{display:flex;align-items:center;gap:12px;margin-top:16px;border-color:rgba(242,196,109,.45);background:rgba(242,196,109,.1);animation:pin .34s var(--ease)}
+.upd[hidden]{display:none}
+.upd b{font-weight:600}
+
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translate(-50%,14px) scale(.96);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .25s,transform .35s var(--ease);pointer-events:none;z-index:9;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+@media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true"><i id="amb1"></i><i id="amb2"></i><i id="amb3"></i></div>
+
+<header class="top glass">
+  <div class="grow" style="min-width:0">
+    <div class="hello" id="hello">House Lights</div>
+    <div class="status" id="status">Connecting…</div>
+  </div>
+  <button class="iconbtn" id="refreshBtn" aria-label="Refresh"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg></button>
+  <button class="iconbtn" data-go="set" aria-label="Setup"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/></svg></button>
+  <button class="switch" id="power" role="switch" aria-label="Power"><i></i></button>
+</header>
+
+<div class="heroarea">
+  <div class="pv" id="pvCard">
+    <canvas id="pv"></canvas>
+    <div class="pvbar"><span><span class="dot ok" id="pvDot"></span>Live view</span><button class="link" id="pvToggle">Hide</button></div>
+  </div>
+  <div class="winfo" id="wInfo"></div>
+  <div class="zones" id="zones"></div>
+  <div class="bri glass"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7"/></svg><input type="range" id="bri" min="1" max="255" value="128" aria-label="Brightness"><span id="briv"></span></div>
+</div>
+
+<!-- HOME -->
+<section class="page act" id="p-home">
+  <div class="card upd" id="updCard" hidden><div class="grow"><b>Update available</b><div class="mute" id="updTxt"></div></div><button class="primary" id="updGo">Update</button></div>
+  <h2>Quick scenes</h2>
+  <div class="qgrid" id="quick"></div>
+  <h2>Adjust</h2>
+  <div class="qgrid">
+    <button class="qtile" data-go="color"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25"/><path d="M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg><b>Color</b><small>Whites, colors, spacing</small></button>
+    <button class="qtile" data-go="fx"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7c3 -2 6 -2 9 0s6 2 9 0"/><path d="M3 17c3 -2 6 -2 9 0s6 2 9 0"/><path d="M3 12c3 -2 6 -2 9 0s6 2 9 0"/></svg><b>Effects</b><small>Motion and speed</small></button>
+  </div>
+  <h2>Sleep timer</h2>
+  <div class="card row">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></svg>
+    <select id="nlDur" class="grow"><option value="15">15 min</option><option value="30">30 min</option><option value="60" selected>1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select>
+    <button id="nlGo">Fade off</button>
+  </div>
+</section>
+
+<!-- SCENES -->
+<section class="page" id="p-scenes">
+  <h1>Scenes</h1>
+  <input id="search" class="search" placeholder="Search scenes">
+  <div class="chips" id="cats"></div>
+  <div style="height:10px"></div>
+  <div class="grid" id="scenes"></div>
+</section>
+
+<!-- COLOR -->
+<section class="page" id="p-color">
+  <div class="sub"><button class="iconbtn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><h1>Color</h1></div>
+  <h2>Which lights</h2>
+  <div class="chips" id="spacing"></div>
+  <p class="mute" style="margin:6px 4px 0">"Every other" and the like light only some bulbs, the way the accent scenes do.</p>
+  <h2>Whites</h2>
+  <div class="whites" id="whites"></div>
+  <h2>Colors</h2>
+  <div class="swatches" id="swatches"></div>
+  <h2>Custom color</h2>
+  <input type="color" class="picker" id="picker" value="#ff8800">
+</section>
+
+<!-- EFFECTS -->
+<section class="page" id="p-fx">
+  <div class="sub"><button class="iconbtn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><h1>Effects</h1></div>
+  <div class="card" style="margin-top:10px">
+    <div class="sl"><label>Speed <span id="sxv"></span></label><input type="range" id="sx" min="0" max="255"></div>
+    <div class="sl"><label>Intensity <span id="ixv"></span></label><input type="range" id="ix" min="0" max="255"></div>
+    <div class="row" style="margin-top:8px"><span class="mute">Palette</span><select id="pal" class="grow"></select></div>
+  </div>
+  <h2>Effects</h2>
+  <input id="fxsearch" class="search" placeholder="Search effects">
+  <div class="list" id="fxlist"></div>
+</section>
+
+<!-- PATTERN DESIGNER -->
+<section class="page" id="p-design">
+  <h1>Design</h1>
+  <p class="mute" style="margin:-6px 4px 0">The house above previews your design. Nothing changes outside until you tap Try it.</p>
+  <h2>Start from</h2>
+  <div class="chips" id="pdStarters"></div>
+  <h2>Colors in order</h2>
+  <div class="card">
+    <div class="pdseq" id="pdSeq"></div>
+    <div id="pdPickBox" style="display:none;margin-top:14px">
+      <div class="mute" style="margin-bottom:8px">Pick a color for this spot</div>
+      <div class="pdpal" id="pdPal"></div>
+      <div class="row" style="margin-top:10px"><span class="mute">Custom</span><input type="color" id="pdCustom" class="grow" style="height:40px"></div>
+    </div>
+  </div>
+  <h2>Layout</h2>
+  <div class="card">
+    <div class="sl"><label>Bulbs of each color <span id="pdLv"></span></label><input type="range" id="pdLen" min="1" max="12" value="3"></div>
+    <div class="sl"><label>Dark bulbs between colors <span id="pdGv"></span></label><input type="range" id="pdGap" min="0" max="6" value="0"></div>
+  </div>
+  <h2>Motion</h2>
+  <div class="chips" id="pdMotion"></div>
+  <div class="card" id="pdSpeedBox" style="margin-top:8px"><div class="sl"><label>Speed <span id="pdSv"></span></label><input type="range" id="pdSpeed" min="0" max="255" value="110"></div></div>
+  <div class="row" style="margin-top:18px"><button class="grow" id="pdTry">Try it on the house</button></div>
+  <div class="row" style="margin-top:8px"><input id="pdName" class="grow" placeholder="Utes game day"><button class="primary" id="pdSave">Save as scene</button></div>
+  <h2>Your patterns</h2>
+  <div id="pdMine"></div>
+</section>
+
+<!-- CALENDAR -->
+<section class="page" id="p-sched">
+  <h1>Calendar</h1>
+  <div class="card glass" id="haSched">
+    <div id="haTonight" style="font-size:16px;font-weight:600;margin-bottom:6px">…</div>
+    <p class="mute" style="margin:0">Home Assistant turns both zones on 30 min before sunset with the scene from this calendar, and off at midnight. Lights only come on if Home Assistant is running.</p>
+  </div>
+  <h2>Everyday</h2>
+  <div class="card">
+    <div class="row"><span class="mute" style="white-space:nowrap">Everyday scene</span><select id="calDef" class="grow"></select></div>
+    <p class="mute" style="margin:8px 0 0">Plays any night no holiday covers. When holidays overlap, the shorter one wins, so July 4th beats "all of July".</p>
+  </div>
+  <h2>Holidays</h2>
+  <div id="calList"></div>
+  <div class="row" style="margin-top:4px"><select id="calAdd" class="grow"></select></div>
+  <div class="row" style="margin-top:8px"><button class="primary grow" id="calSave">Save calendar</button></div>
+  <h2>Coming up</h2>
+  <div class="card" id="calNext" style="display:grid;grid-template-columns:auto 1fr;gap:8px 14px"></div>
+  <details style="margin-top:16px">
+    <summary class="mute">Backup timers on the controllers</summary>
+    <p class="mute" style="margin:6px 4px 10px">These run on the controller itself, even if Home Assistant is down. The old 6 PM on-times are switched off so they don't fight Home Assistant; switch them back on if the mini PC will be off for a while.</p>
+    <div class="row" style="margin-bottom:10px"><span class="mute">Zone</span><select id="tzone" class="grow"></select></div>
+    <div id="timers"></div>
+    <div class="row" style="margin-top:10px"><button id="addTimer">Add time</button><button class="primary grow" id="saveTimers">Save</button></div>
+    <div class="row" style="margin-top:8px"><button id="copyTimers" class="grow">Copy this schedule to the other zones</button></div>
+  </details>
+</section>
+
+<!-- SETUP -->
+<section class="page" id="p-set">
+  <div class="sub"><button class="iconbtn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><h1>Setup</h1></div>
+  <h2>Zones</h2>
+  <div id="zoneEdit"></div>
+  <div class="row" style="margin-top:8px"><input id="newIp" class="grow" placeholder="192.168.1.50"><button id="addZone">Add</button></div>
+  <div id="apkBox" style="display:none">
+    <h2>Android app</h2>
+    <div class="card"><a href="http://192.168.1.235/HouseLights.apk" download="HouseLights.apk"><button class="primary" style="width:100%">Download Android app</button></a>
+    <p class="mute" style="margin:8px 0 0">After it downloads, open it and allow installing from your browser when Android asks.</p></div>
+  </div>
+  <div id="appVer" style="display:none">
+    <h2>App version</h2>
+    <div class="card row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
+  </div>
+  <h2>Advanced</h2>
+  <div class="card mute">Each zone is a WLED controller. Open the full WLED settings page for a zone: <div id="advLinks" style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap"></div></div>
+</section>
+
+<nav class="tabs glass">
+  <span class="tabpill" id="tabpill"></span>
+  <button data-p="home" class="act"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/></svg>Home</button>
+  <button data-p="scenes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z"/></svg>Scenes</button>
+  <button data-p="design"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-4a4 4 0 1 1 4 4h-4"/><path d="M21 3a16 16 0 0 0 -12.8 10.2"/><path d="M21 3a16 16 0 0 1 -10.2 12.8"/><path d="M10.6 9a9 9 0 0 1 4.4 4.4"/></svg>Design</button>
+  <button data-p="sched"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/></svg>Calendar</button>
+</nav>
+<div class="toast glass" id="toast"></div>
+
+
+<script>
+"use strict";
+const ICON = {"home": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12l-2 0l9 -9l9 9l-2 0\"/><path d=\"M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7\"/></svg>", "sparkles": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2zm-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6z\"/></svg>", "brush": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 21v-4a4 4 0 1 1 4 4h-4\"/><path d=\"M21 3a16 16 0 0 0 -12.8 10.2\"/><path d=\"M21 3a16 16 0 0 1 -10.2 12.8\"/><path d=\"M10.6 9a9 9 0 0 1 4.4 4.4\"/></svg>", "calendar": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z\"/><path d=\"M16 3v4\"/><path d=\"M8 3v4\"/><path d=\"M4 11h16\"/></svg>", "gear": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z\"/><path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0\"/></svg>", "refresh": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4\"/><path d=\"M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4\"/></svg>", "back": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 6l-6 6l6 6\"/></svg>", "palette": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25\"/><path d=\"M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/><path d=\"M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\"/></svg>", "wave": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 7c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 17c3 -2 6 -2 9 0s6 2 9 0\"/><path d=\"M3 12c3 -2 6 -2 9 0s6 2 9 0\"/></svg>", "moon": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z\"/></svg>", "sun": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\"/><path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\"/></svg>", "trash": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7l16 0\"/><path d=\"M10 11l0 6\"/><path d=\"M14 11l0 6\"/><path d=\"M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12\"/><path d=\"M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3\"/></svg>", "bulb": "<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7\"/><path d=\"M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3\"/><path d=\"M9.7 17l4.6 0\"/></svg>"};
+const $ = s => document.querySelector(s);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem('hl.'+k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ localStorage.setItem('hl.'+k, JSON.stringify(v)); }
+};
+
+/* ---------- zones (controllers) ---------- */
+const DEFAULT_ZONES = [
+  {ip:'192.168.1.235', name:'Front of House', sel:true},
+  {ip:'192.168.1.120', name:'Back Patio', sel:true},
+];
+let zones = LS.get('zones', null) || DEFAULT_ZONES;
+zones.forEach(z => {
+  if (z.ip === '192.168.1.120' && z.name === 'Zone 2') z.name = 'Back Patio';
+  if (z.ip === '192.168.1.235' && z.name === 'Zone 1') z.name = 'Front of House';
+});
+// When the page is served from a controller, make sure that controller is listed.
+if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && !zones.some(z => z.ip === location.hostname))
+  zones.unshift({ip:location.hostname, name:'This controller', sel:true});
+zones.forEach(z => { z.online = undefined; z.state = null; z.info = null; z.presets = {}; });
+const saveZones = () => LS.set('zones', zones.map(({ip,name,sel}) => ({ip,name,sel})));
+const active = () => zones.filter(z => z.sel && z.online !== false);
+const primary = () => active()[0] || zones.find(z => z.online) || zones[0];
+
+async function api(z, path, body, timeout = 4000){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
+  try{
+    const r = await fetch(`http://${z.ip}${path}`, body === undefined ? {signal:ctl.signal} :
+      {method:'POST', body:JSON.stringify(body), headers:{'Content-Type':'application/json'}, signal:ctl.signal});
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+// Send a state change to every selected zone. `body` may be a function(zone) for per-zone payloads.
+async function send(body){
+  const targets = active();
+  if (!targets.length){ toast('No zones selected'); return; }
+  const res = await Promise.allSettled(targets.map(async z => {
+    const b = typeof body === 'function' ? body(z) : body;
+    const st = await api(z, '/json/state', {...b, v:true});
+    z.state = st; z.online = true;
+  }));
+  const failed = res.filter(r => r.status === 'rejected').length;
+  if (failed) toast(`${failed} zone${failed>1?'s':''} didn't respond`);
+  renderStatus();
+}
+
+// debounce helper for sliders
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+/* ---------- loading ---------- */
+let effects = [], palettes = [];
+async function loadZone(z){
+  try{
+    const all = await api(z, '/json');
+    z.state = all.state; z.info = all.info; z.online = true;
+    if (!effects.length){ effects = all.effects; palettes = all.palettes; }
+    try{ z.presets = await api(z, '/presets.json', undefined, 6000); }catch{ z.presets = {}; }
+  }catch(e){ z.online = false; }
+}
+async function loadAll(){
+  $('#status').innerHTML = '<b>Connecting…</b>&nbsp;';
+  await Promise.all(zones.map(loadZone));
+  renderAll();
+}
+async function refreshStates(){
+  await Promise.all(zones.map(async z => {
+    try{ z.state = await api(z, '/json/state', undefined, 3000); z.online = true; }catch{ z.online = false; }
+  }));
+  renderZones(); renderStatus(); markCurrentScene();
+}
+
+/* ---------- rendering ---------- */
+function renderAll(){ renderZones(); renderStatus(); renderScenes(); renderColor(); renderFx(); renderTimers(); renderSettings(); renderQuick(); requestAnimationFrame(movePill); }
+
+function renderZones(){
+  $('#zones').innerHTML = '';
+  zones.forEach(z => {
+    const el = document.createElement('div');
+    el.className = 'zone' + (z.sel ? ' on' : '');
+    const leds = z.info ? ` · ${z.info.leds.count}` : '';
+    el.innerHTML = `<span class="dot ${z.online ? 'ok' : z.online === false ? 'bad' : ''}"></span>${esc(z.name)}<span class="mute">${leds}</span>`;
+    el.onclick = () => { z.sel = !z.sel; saveZones(); renderZones(); renderStatus(); };
+    $('#zones').appendChild(el);
+  });
+}
+
+function greeting(){ if (WIDGET) return 'Outdoor lights'; const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+// Paint each range's filled part (CSS reads --v)
+function fillRanges(){ document.querySelectorAll('input[type=range]').forEach(r => r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min) * 100) + '%')); }
+document.addEventListener('input', e => { if (e.target.type === 'range') fillRanges(); if (e.target.id === 'bri') $('#briv').textContent = Math.round(e.target.value / 2.55) + '%'; });
+// Tint the background glow with the colors the lights are showing
+function updateAmbient(){
+  const z = primary(), on = !!(z && isLit(z.state));
+  let cols = [];
+  if (on){
+    const p = z.presets && z.presets[z.state.ps]; if (p) cols = sceneColors(p);
+    if (!cols.length && z.live) cols = [...new Set(z.live.filter(h => h !== '000000'))].slice(0, 3).map(h => '#' + h);
+  }
+  if (!cols.length) cols = ['#f2c46d'];
+  ['#amb1', '#amb2', '#amb3'].forEach((id, i) => { $(id).style.background = cols[i % cols.length]; });
+  document.body.classList.toggle('off', !on);
+}
+// "Lit" = master on AND at least one segment on (installer's "Lights off" preset turns segments off, not the master)
+const isLit = s => !!(s && s.on && s.seg && s.seg.some(g => g.on !== false));
+function renderStatus(){
+  const z = primary(); const s = z && z.state;
+  const lit = active().some(a => isLit(a.state));
+  $('#power').classList.toggle('lit', lit);
+  $('#hello').textContent = greeting();
+  if (!s){ $('#status').textContent = zones.some(z => z.online) ? 'No zones selected' : 'Can\'t reach lights. On home Wi-Fi, or Tailscale when away'; updateAmbient(); return; }
+  const name = presetName(z, s.ps);
+  $('#status').textContent = lit ? `On · ${name || 'Custom'}` : 'Off';
+  if (document.activeElement !== $('#bri')) $('#bri').value = s.bri;
+  $('#briv').textContent = Math.round(s.bri / 2.55) + '%';
+  updateAmbient(); fillRanges();
+  const seg = s.seg && s.seg[s.mainseg || 0] || s.seg && s.seg[0];
+  if (seg){
+    if (document.activeElement !== $('#sx')) $('#sx').value = seg.sx;
+    if (document.activeElement !== $('#ix')) $('#ix').value = seg.ix;
+    $('#sxv').textContent = Math.round(seg.sx/2.55)+'%'; $('#ixv').textContent = Math.round(seg.ix/2.55)+'%';
+    $('#pal').value = seg.pal;
+    document.querySelectorAll('#fxlist button').forEach(b => b.classList.toggle('act', +b.dataset.id === seg.fx));
+    document.querySelectorAll('#spacing button').forEach(b => b.classList.toggle('act', +b.dataset.spc === seg.spc));
+  }
+  markCurrentScene();
+}
+
+/* ---------- scenes (WLED presets) ---------- */
+const CATS = [
+  ['★', 'Favorites', null],
+  ['All', 'All', /./],
+  ['Mine', 'My patterns', null],
+  ['Whites', 'Whites', /white|reset|flat|soft|warm|neutral|nuetral|bright/i],
+  ['Accent', 'Accent', /accent|ambient|dim/i],
+  ['Christmas', 'Christmas', /christmas|frost|xmas/i],
+  ['Halloween', 'Halloween', /halloween/i],
+  ['Holidays', 'Holidays', /valentine|easter|st\.? ?pat|leprechaun|clover|thanksgiving|america|mardi|firework/i],
+  ['Sports', 'Sports', /byu|lsu|cowboys|broncos|kc|giants|eagles|buffalo|royal/i],
+];
+let cat = LS.get('cat', 'All');
+let favs = LS.get('favs', []);
+function presetName(z, id){ const p = z && z.presets && z.presets[id]; return p && p.n ? p.n.trim() : ''; }
+function allScenes(){
+  // union of presets across zones (by id)
+  const map = new Map();
+  zones.forEach(z => Object.entries(z.presets || {}).forEach(([id, p]) => {
+    if (+id > 0 && p && p.n && !map.has(+id)) map.set(+id, p);
+  }));
+  return [...map.entries()].map(([id, p]) => ({id, p, n:p.n.trim()})).sort((a,b) => a.n.localeCompare(b.n, undefined, {numeric:true}));
+}
+function sceneColors(p){
+  const segs = (p.seg || []).filter(s => s.col && s.on !== false && s.stop !== 0);
+  const cols = [];
+  segs.forEach(s => s.col.forEach(c => {
+    if (!Array.isArray(c)) return;
+    const [r,g,b,w=0] = c; if (r+g+b+w === 0) return;
+    const css = w > 0 && r+g+b < 30 ? '#fff4e0' : `rgb(${Math.min(255,r+w)},${Math.min(255,g+w*.9)},${Math.min(255,b+w*.75)})`;
+    if (!cols.includes(css)) cols.push(css);
+  }));
+  return cols.slice(0, 4);
+}
+function renderScenes(){
+  $('#cats').innerHTML = '';
+  CATS.forEach(([key, label]) => {
+    const b = document.createElement('button'); b.className = 'chip' + (cat === key ? ' act' : ''); b.textContent = label;
+    b.onclick = () => { cat = key; LS.set('cat', cat); renderScenes(); };
+    $('#cats').appendChild(b);
+  });
+  const q = $('#search').value.trim().toLowerCase();
+  const re = (CATS.find(c => c[0] === cat) || CATS[1])[2];
+  const list = allScenes().filter(s =>
+    (q ? s.n.toLowerCase().includes(q) : cat === '★' ? favs.includes(s.id) : cat === 'Mine' ? myPats.some(p => p.id === s.id) : re.test(s.n)));
+  $('#scenes').innerHTML = list.length ? '' : `<p class="mute">${cat==='★' && !q ? 'Tap ☆ on any scene to add it here.' : cat === 'Mine' && !q ? 'Make one in the Design tab.' : 'No scenes found.'}</p>`;
+  list.forEach(s => {
+    const b = document.createElement('button'); b.className = 'scene'; b.dataset.id = s.id;
+    const sw = s.p.playlist ? '<span class="mute">playlist</span>' : sceneColors(s.p).map(c => `<i style="background:${c}"></i>`).join('');
+    b.innerHTML = `<span class="nm">${esc(s.n)}</span><span class="sw">${sw}</span>`;
+    const star = document.createElement('button'); star.className = 'star' + (favs.includes(s.id) ? ' on' : ''); star.textContent = favs.includes(s.id) ? '★' : '☆';
+    star.onclick = e => { e.stopPropagation(); favs = favs.includes(s.id) ? favs.filter(x => x !== s.id) : [...favs, s.id]; LS.set('favs', favs); renderScenes(); };
+    b.appendChild(star);
+    b.onclick = async () => {
+      await send(z => z.presets && z.presets[s.id] ? {ps:s.id} : {});
+      toast(s.n);
+      setTimeout(refreshStates, 600);
+    };
+    $('#scenes').appendChild(b);
+  });
+  markCurrentScene(); renderQuick();
+}
+function markCurrentScene(){
+  const z = primary(); const ps = z && z.state && z.state.ps;
+  document.querySelectorAll('.scene, .qtile[data-id]').forEach(b => b.classList.toggle('cur', b.dataset.id !== '' && +b.dataset.id === ps && isLit(z.state)));
+}
+
+/* ---------- color ---------- */
+const WHITES = [['Warm', [0,0,0,255], [255,170,80]], ['Soft', [40,20,0,255], [255,200,140]], ['Neutral', [60,60,40,255], [255,236,210]], ['Cool', [180,200,255,120], [220,232,255]]];
+const SWATCHES = ['#ff0000','#ff4000','#ff8000','#ffc800','#ffff00','#80ff00','#00ff00','#00ff80','#00ffff','#0080ff','#0000ff','#4000ff','#8000ff','#c000ff','#ff00ff','#ff0080','#ff6080','#ffffff'];
+const SPACING = [[0,'All lights'],[1,'Every other'],[2,'Every 3rd'],[3,'Every 4th'],[4,'Every 5th']];
+function segPatch(z, extra){
+  // apply to every existing segment so the installer's layouts keep working
+  const segs = (z.state && z.state.seg || [{id:0}]);
+  return {on:true, seg: segs.map(s => ({id:s.id, on:true, ...extra}))};
+}
+function setColor(rgbw){ send(z => segPatch(z, {fx:0, col:[rgbw]})); }
+function renderColor(){
+  $('#whites').innerHTML = ''; $('#swatches').innerHTML = ''; $('#spacing').innerHTML = '';
+  WHITES.forEach(([n, rgbw, css]) => {
+    const b = document.createElement('button'); b.textContent = n;
+    b.style.background = `rgb(${css})`; b.style.color = '#2a1a00'; b.onclick = () => setColor(rgbw);
+    $('#whites').appendChild(b);
+  });
+  SWATCHES.forEach(h => {
+    const b = document.createElement('button'); b.style.background = h; b.ariaLabel = h;
+    b.onclick = () => setColor(h === '#ffffff' ? [255,255,255,255] : [...hexRgb(h), 0]);
+    $('#swatches').appendChild(b);
+  });
+  SPACING.forEach(([spc, label]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.spc = spc; b.textContent = label;
+    b.onclick = () => send(z => segPatch(z, {grp:1, spc}));
+    $('#spacing').appendChild(b);
+  });
+}
+$('#picker').addEventListener('input', debounce(e => setColor([...hexRgb(e.target.value), 0]), 120));
+
+/* ---------- effects ---------- */
+// effects WLED marks as reserved/placeholders
+const HIDE_FX = /^(RSVD|-)$/;
+function renderFx(){
+  $('#pal').innerHTML = palettes.map((p, i) => `<option value="${i}">${esc(p)}</option>`).join('');
+  const q = $('#fxsearch').value.trim().toLowerCase();
+  $('#fxlist').innerHTML = '';
+  effects.map((n, id) => ({n, id})).filter(e => !HIDE_FX.test(e.n) && (!q || e.n.toLowerCase().includes(q)))
+    .sort((a,b) => a.id === 0 ? -1 : b.id === 0 ? 1 : a.n.localeCompare(b.n))
+    .forEach(e => {
+      const b = document.createElement('button'); b.dataset.id = e.id; b.textContent = e.n;
+      b.onclick = () => send(z => segPatch(z, {fx:e.id}));
+      $('#fxlist').appendChild(b);
+    });
+  renderStatus();
+}
+$('#fxsearch').addEventListener('input', renderFx);
+$('#sx').addEventListener('input', debounce(e => send(z => segPatch(z, {sx:+e.target.value})), 150));
+$('#ix').addEventListener('input', debounce(e => send(z => segPatch(z, {ix:+e.target.value})), 150));
+$('#pal').addEventListener('change', e => send(z => segPatch(z, {pal:+e.target.value})));
+
+/* ---------- schedules (WLED time-controlled presets) ---------- */
+/* WLED stores up to 8 clock timers, then sunrise and sunset. In cfg.json the list is compacted:
+   clock timers first, then entries with hour 255 (first = sunrise, second = sunset). For sun
+   timers, "min" is an offset in minutes (-59..59). */
+let clockT = [], sunrise = null, sunset = null, tZone = 0, tLoc = true;
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW = ['M','T','W','T','F','S','S']; // WLED dow bitmask: bit0 = Monday … bit6 = Sunday
+const blankSun = () => ({en:0, hour:255, min:0, macro:0, dow:127, start:{mon:1,day:1}, end:{mon:12,day:31}});
+/* ---------- holiday calendar ----------
+   Saved as /holidays.json on every controller. Home Assistant reads it from the Front controller and
+   plays, each night, the scene of the shortest range covering today (else "def"). "ranges" is the
+   calendar worked out into plain dates for several years, so HA never has to compute Easter etc.
+   Event: {n name, p scene name, on, t:'date'|'nth'|'easter', sm,sd,em,ed | m,nth(1-4, -1 = last),wd(0 = Sun) | off,
+           b days before, a days after} */
+const CAL_FILE = 'holidays.json';
+const CAL_DEFAULT = {v:1, def:'ACCENT 3', ev:[
+  {n:'Christmas', p:'christmas 6', on:true, t:'date', sm:12, sd:1, em:12, ed:31},
+  {n:'Halloween', p:'Halloween 3', on:true, t:'date', sm:10, sd:1, em:10, ed:31},
+  {n:'July', p:'America 1', on:true, t:'date', sm:7, sd:1, em:7, ed:31},
+  {n:'Mardi Gras', p:'Mardi Gras 1', on:true, t:'date', sm:4, sd:15, em:4, ed:25},
+]};
+const CAL_QUICK = [
+  ["New Year's Eve", {t:'date', sm:12, sd:31, em:12, ed:31}, /new ?year|firework/i],
+  ["Valentine's Day", {t:'date', sm:2, sd:14, em:2, ed:14}, /valentine/i],
+  ['Mardi Gras (Fat Tuesday)', {t:'easter', off:-47, b:0, a:0}, /mardi/i],
+  ["St. Patrick's Day", {t:'date', sm:3, sd:17, em:3, ed:17}, /st\.? ?pat|clover|leprechaun/i],
+  ['Easter', {t:'easter', off:0, b:0, a:0}, /easter/i],
+  ["Mother's Day", {t:'nth', m:5, nth:2, wd:0, b:0, a:0}, /mother|pink/i],
+  ['Memorial Day', {t:'nth', m:5, nth:-1, wd:1, b:0, a:0}, /america|usa|patriot/i],
+  ["Father's Day", {t:'nth', m:6, nth:3, wd:0, b:0, a:0}, /father/i],
+  ['Fourth of July', {t:'date', sm:7, sd:4, em:7, ed:4}, /america|usa|patriot|firework/i],
+  ['Pioneer Day', {t:'date', sm:7, sd:24, em:7, ed:24}, /pioneer|america/i],
+  ['Labor Day', {t:'nth', m:9, nth:1, wd:1, b:0, a:0}, /america|usa/i],
+  ['Halloween night', {t:'date', sm:10, sd:31, em:10, ed:31}, /halloween/i],
+  ['Veterans Day', {t:'date', sm:11, sd:11, em:11, ed:11}, /america|usa|patriot/i],
+  ['Thanksgiving', {t:'nth', m:11, nth:4, wd:4, b:0, a:0}, /thanksgiving|harvest|fall|autumn/i],
+  ['Christmas Eve & Day', {t:'date', sm:12, sd:24, em:12, ed:25}, /christmas/i],
+  ['Custom dates (birthday, game day…)', {t:'date', sm:new Date().getMonth()+1, sd:new Date().getDate(), em:new Date().getMonth()+1, ed:new Date().getDate()}, null],
+];
+const WD = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const NTH = [[1,'1st'],[2,'2nd'],[3,'3rd'],[4,'4th'],[-1,'Last']];
+let cal = null, calSaved = true;
+const pad2 = n => String(n).padStart(2, '0');
+const isoD = d => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+function easterOn(Y){ // anonymous Gregorian algorithm
+  const a = Y % 19, b = Math.floor(Y / 100), c = Y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19*a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2*e + 2*i - h - k) % 7, m = Math.floor((a + 11*h + 22*l) / 451), mo = Math.floor((h + l - 7*m + 114) / 31);
+  return new Date(Y, mo - 1, (h + l - 7*m + 114) % 31 + 1);
+}
+function nthWeekday(Y, m, nth, wd){
+  if (nth > 0){ const first = new Date(Y, m - 1, 1); return new Date(Y, m - 1, 1 + (wd - first.getDay() + 7) % 7 + (nth - 1) * 7); }
+  const last = new Date(Y, m, 0); return new Date(Y, m - 1, last.getDate() - (last.getDay() - wd + 7) % 7);
+}
+function occurrence(e, Y){
+  if (e.t === 'date'){
+    const s = new Date(Y, e.sm - 1, e.sd); let en = new Date(Y, e.em - 1, e.ed);
+    if (en < s) en = new Date(Y + 1, e.em - 1, e.ed); // wraps past New Year
+    return [s, en];
+  }
+  const a = e.t === 'easter' ? addDays(easterOn(Y), e.off || 0) : nthWeekday(Y, e.m, e.nth, e.wd);
+  return [addDays(a, -(e.b || 0)), addDays(a, e.a || 0)];
+}
+function calRanges(c){
+  const Y = new Date().getFullYear(), out = [];
+  c.ev.filter(e => e.on && e.p).forEach(e => { for (let y = Y - 1; y <= Y + 5; y++){
+    const [s, en] = occurrence(e, y);
+    out.push({s:isoD(s), e:isoD(en), p:e.p, n:e.n, len:Math.round((en - s) / 864e5) + 1});
+  }});
+  return out;
+}
+function calPick(dayIso, ranges, def){
+  let best = null;
+  ranges.forEach(r => { if (r.s <= dayIso && dayIso <= r.e && (!best || r.len < best.len)) best = r; });
+  return best ? {p:best.p, n:best.n} : {p:def, n:'Everyday'};
+}
+const themeFor = d => cal ? calPick(isoD(d), calRanges(cal), cal.def).p : '…';
+function whenText(e){
+  if (e.t === 'date'){
+    const a = `${MONTHS[e.sm-1]} ${e.sd}`, b = `${MONTHS[e.em-1]} ${e.ed}`;
+    return a === b ? a : `${a} – ${b}`;
+  }
+  const base = e.t === 'easter' ? (e.off ? `${Math.abs(e.off)} days ${e.off < 0 ? 'before' : 'after'} Easter` : 'Easter')
+    : `${NTH.find(x => x[0] === e.nth)[1]} ${WD[e.wd]} of ${MONTHS[e.m-1]}`;
+  return base + (e.b ? `, from ${e.b} day${e.b>1?'s':''} before` : '') + (e.a ? `, through ${e.a} day${e.a>1?'s':''} after` : '');
+}
+async function loadCal(){
+  const list = [zones.find(z => z.ip === '192.168.1.235'), ...zones].filter(z => z && z.online);
+  for (const z of list){
+    try{ const c = await api(z, '/' + CAL_FILE, undefined, 5000); if (c && c.ev){
+      cal = c; calSaved = true; renderCal();
+      // the file holds dates for ~6 years; quietly extend it when it gets within 2 years of running out
+      const last = (c.ranges || []).reduce((m, r) => r.e > m ? r.e : m, '');
+      if (last < `${new Date().getFullYear() + 2}`) $('#calSave').onclick();
+      return;
+    } }catch{}
+  }
+  if (!cal){ cal = JSON.parse(JSON.stringify(CAL_DEFAULT)); calSaved = false; }
+  renderCal();
+}
+function sceneOptions(sel){
+  const names = [...new Set(allScenes().map(s => s.n))];
+  if (sel && !names.includes(sel)) names.unshift(sel);
+  return names.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+}
+function calChanged(){ calSaved = false; renderCal(); }
+function renderCal(){
+  if (!cal) return;
+  $('#calDef').innerHTML = sceneOptions(cal.def);
+  const box = $('#calList'); box.innerHTML = '';
+  const mopts = sel => MONTHS.map((m, i) => `<option value="${i+1}" ${i+1 === sel ? 'selected' : ''}>${m}</option>`).join('');
+  cal.ev.forEach((e, i) => {
+    const el = document.createElement('div'); el.className = 'card cal' + (e.on ? '' : ' dis');
+    let when;
+    if (e.t === 'date') when = `<select data-k="sm">${mopts(e.sm)}</select><input data-k="sd" type="number" min="1" max="31" value="${e.sd}"><span class="mute">to</span><select data-k="em">${mopts(e.em)}</select><input data-k="ed" type="number" min="1" max="31" value="${e.ed}">`;
+    else {
+      const anchor = e.t === 'easter'
+        ? `<span class="mute">Easter${e.off ? ` ${e.off > 0 ? '+' : '−'} ${Math.abs(e.off)} days` : ''}</span>`
+        : `<select data-k="nth">${NTH.map(([v, l]) => `<option value="${v}" ${v === e.nth ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-k="wd">${WD.map((d, v) => `<option value="${v}" ${v === e.wd ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select><span class="mute">of</span><select data-k="m">${mopts(e.m)}</select>`;
+      when = `${anchor}<span class="mute" style="flex-basis:100%"></span><span class="mute">Start</span><input data-k="b" type="number" min="0" max="30" value="${e.b || 0}"><span class="mute">days before, end</span><input data-k="a" type="number" min="0" max="30" value="${e.a || 0}"><span class="mute">days after</span>`;
+    }
+    el.innerHTML = `
+      <label class="toggle"><input type="checkbox" ${e.on ? 'checked' : ''}><i></i></label>
+      <input data-k="n" value="${esc(e.n)}" placeholder="Holiday name">
+      <button class="iconbtn" data-del title="Delete">${ICON.trash}</button>
+      <span class="mute">Scene</span><select data-k="p" style="grid-column:2/-1">${sceneOptions(e.p)}</select>
+      <span class="mute">When</span><div class="when" style="grid-column:2/-1">${when}</div>
+      <span class="mute full" style="font-size:12px">Next: ${nextText(e)}</span>`;
+    el.querySelector('input[type=checkbox]').onchange = ev => { e.on = ev.target.checked; calChanged(); };
+    el.querySelectorAll('[data-k]').forEach(x => x.onchange = () => {
+      const k = x.dataset.k; e[k] = (k === 'n' || k === 'p') ? x.value : +x.value; calChanged();
+    });
+    el.querySelector('[data-del]').onclick = () => { if (confirm(`Remove ${e.n || 'this holiday'}?`)){ cal.ev.splice(i, 1); calChanged(); } };
+    box.appendChild(el);
+  });
+  $('#calAdd').innerHTML = '<option value="">+ Add a holiday…</option>' + CAL_QUICK.map(([n], i) => `<option value="${i}">${esc(n)}</option>`).join('');
+  $('#calSave').textContent = calSaved ? 'Calendar saved ✓' : 'Save calendar';
+  $('#calSave').disabled = calSaved;
+  renderNext(); renderHaSched(); renderQuick();
+}
+function nextText(e){
+  const today = isoD(new Date()), Y = new Date().getFullYear();
+  for (let y = Y - 1; y <= Y + 1; y++){
+    const [s, en] = occurrence(e, y);
+    if (isoD(en) >= today){ const f = d => `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== Y ? ', ' + d.getFullYear() : ''}`; return isoD(s) === isoD(en) ? f(s) : `${f(s)} – ${f(en)}`; }
+  }
+  return '—';
+}
+function renderNext(){
+  const ranges = calRanges(cal), rows = [];
+  let d = new Date(), cur = null, start = null, prev = null;
+  for (let i = 0; i <= 400 && rows.length < 10; i++, d = addDays(d, 1)){
+    const pk = calPick(isoD(d), ranges, cal.def), key = pk.p + '|' + pk.n;
+    if (key !== cur){ if (cur) rows.push([start, addDays(d, -1), prev]); cur = key; start = d; prev = pk; }
+  }
+  const f = d => `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  $('#calNext').innerHTML = rows.map(([s, e, pk]) =>
+    `<span class="mute">${isoD(s) === isoD(e) ? f(s) : f(s) + ' – ' + f(e)}</span><span>${esc(pk.p)}${pk.n !== 'Everyday' ? ` <span class="mute">· ${esc(pk.n)}</span>` : ''}</span>`).join('');
+}
+$('#calDef').onchange = e => { cal.def = e.target.value; calChanged(); };
+$('#calAdd').onchange = e => {
+  const q = CAL_QUICK[+e.target.value]; e.target.value = ''; if (!q) return;
+  const [n, rule, re] = q, scene = re && allScenes().find(s => re.test(s.n));
+  cal.ev.push({n: n.startsWith('Custom') ? '' : n, p: scene ? scene.n : cal.def, on:true, ...JSON.parse(JSON.stringify(rule))});
+  calChanged();
+  setTimeout(() => { const last = $('#calList').lastElementChild; if (last){ last.scrollIntoView({block:'center'}); const nm = last.querySelector('[data-k=n]'); if (!nm.value) nm.focus(); } }, 50);
+};
+async function uploadFile(z, name, text){
+  const fd = new FormData(); fd.append('data', new Blob([text], {type:'application/json'}), '/' + name);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+  try{ const r = await fetch(`http://${z.ip}/upload`, {method:'POST', body:fd, signal:ctl.signal}); if (!r.ok) throw new Error(r.status); }
+  finally{ clearTimeout(t); }
+}
+$('#calSave').onclick = async () => {
+  const bad = cal.ev.find(e => e.on && !e.n.trim()); if (bad) return toast('Give every holiday a name');
+  const file = JSON.stringify({...cal, v:1, ranges:calRanges(cal), saved:new Date().toISOString()});
+  const targets = zones.filter(z => z.online); if (!targets.length) return toast('Lights not reachable');
+  const res = await Promise.allSettled(targets.map(z => uploadFile(z, CAL_FILE, file)));
+  const ok = res.filter(r => r.status === 'fulfilled').length;
+  if (ok){ calSaved = true; renderCal(); }
+  toast(ok === targets.length ? 'Calendar saved' : `Saved to ${ok} of ${targets.length} controllers`);
+};
+let haLoc = {lat:40.76, lon:-111.89}; // Salt Lake area; replaced by the Front controller's location if set
+// NOAA solar calculator (the full spreadsheet method, accurate to well under a minute), so it agrees with Home Assistant
+function sunsetOn(day, lat, lon){
+  const rad = Math.PI/180;
+  let t = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 17); // first guess, then refine twice
+  for (let k = 0; k < 3; k++){
+    const jd = t / 864e5 + 2440587.5, T = (jd - 2451545) / 36525;
+    const L0 = (280.46646 + T*(36000.76983 + T*0.0003032)) % 360;
+    const M = 357.52911 + T*(35999.05029 - 0.0001537*T), e = 0.016708634 - T*(0.000042037 + 0.0000001267*T);
+    const C = Math.sin(M*rad)*(1.914602 - T*(0.004817 + 0.000014*T)) + Math.sin(2*M*rad)*(0.019993 - 0.000101*T) + Math.sin(3*M*rad)*0.000289;
+    const om = 125.04 - 1934.136*T, lam = L0 + C - 0.00569 - 0.00478*Math.sin(om*rad);
+    const eps0 = 23 + (26 + (21.448 - T*(46.815 + T*(0.00059 - T*0.001813)))/60)/60, eps = eps0 + 0.00256*Math.cos(om*rad);
+    const dec = Math.asin(Math.sin(eps*rad)*Math.sin(lam*rad));
+    const y = Math.tan(eps/2*rad)**2;
+    const eqt = 4/rad*(y*Math.sin(2*L0*rad) - 2*e*Math.sin(M*rad) + 4*e*y*Math.sin(M*rad)*Math.cos(2*L0*rad) - .5*y*y*Math.sin(4*L0*rad) - 1.25*e*e*Math.sin(2*M*rad));
+    const ha = Math.acos(Math.cos(90.833*rad)/(Math.cos(lat*rad)*Math.cos(dec)) - Math.tan(lat*rad)*Math.tan(dec)) / rad;
+    const mins = 720 - 4*(lon - ha) - eqt; // minutes after UTC midnight
+    t = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) + mins*6e4);
+    if (t.getDate() !== day.getDate() && t < new Date(day.getFullYear(), day.getMonth(), day.getDate())) t = new Date(+t + 864e5);
+  }
+  return t;
+}
+const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+function renderHaSched(){
+  const now = new Date();
+  let day = now, on = new Date(sunsetOn(day, haLoc.lat, haLoc.lon) - 30*6e4);
+  const label = now < on ? 'Tonight' : 'Tomorrow';
+  if (label === 'Tomorrow'){ day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); on = new Date(sunsetOn(day, haLoc.lat, haLoc.lon) - 30*6e4); }
+  $('#haTonight').textContent = `${label}: ${themeFor(day)} at ${fmtTime(on)} · off at 12:00 AM`;
+  // widget: tonight's on time (or "since"), midnight off, and the scene the calendar picks
+  const todayOn = new Date(sunsetOn(now, haLoc.lat, haLoc.lon) - 30*6e4), running = now >= todayOn;
+  const mins = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 6e4);
+  $('#wInfo').innerHTML =
+    `<div class="${running ? '' : 'now'}"><small>${running ? 'Came on' : 'On tonight'}</small><b>${fmtTime(running ? todayOn : on)}</b></div>` +
+    `<div class="${running ? 'now' : ''}"><small>Off${running ? ` in ${Math.floor(mins/60)}h ${mins%60}m` : ''}</small><b>12:00 AM</b></div>` +
+    `<div style="flex:1.4"><small>${running ? 'Tonight' : label}</small><b>${esc(themeFor(running ? now : day))}</b></div>`;
+}
+async function loadHaLoc(){
+  const z = zones.find(z => z.online && z.ip === '192.168.1.235') || zones.find(z => z.online);
+  if (!z) return;
+  try{ const c = await api(z, '/cfg.json', undefined, 6000), ntp = (c.if && c.if.ntp) || {}; if (ntp.lt || ntp.ln) haLoc = {lat:ntp.lt, lon:ntp.ln}; }catch{}
+  renderHaSched();
+}
+async function renderTimers(){
+  renderHaSched(); loadHaLoc(); if (calSaved) loadCal(); else renderCal();
+  $('#tzone').innerHTML = zones.map((z, i) => `<option value="${i}" ${i===tZone?'selected':''}>${esc(z.name)}</option>`).join('');
+  const z = zones[tZone];
+  $('#timers').innerHTML = '<p class="mute">Loading…</p>';
+  if (!z || !z.online){ $('#timers').innerHTML = '<p class="mute">Controller not reachable.</p>'; return; }
+  try{
+    const cfg = await api(z, '/cfg.json', undefined, 6000);
+    const ins = (cfg.timers && cfg.timers.ins || []).map(t => ({...t}));
+    clockT = ins.filter(t => t.hour !== 255);
+    const sun = ins.filter(t => t.hour === 255);
+    sunrise = sun[0] || blankSun(); sunset = sun[1] || blankSun();
+    const ntp = cfg.if && cfg.if.ntp || {}; tLoc = !!(ntp.lt || ntp.ln);
+  }catch{ $('#timers').innerHTML = '<p class="mute">Couldn\'t load schedules.</p>'; return; }
+  drawTimers();
+}
+function timerCard(t, kind, onDelete){
+  const scenes = allScenes();
+  const opts = sel => `<option value="0">— nothing —</option>` + scenes.map(s => `<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.n)}</option>`).join('');
+  const mopts = sel => MONTHS.map((m,i) => `<option value="${i+1}" ${i+1===sel?'selected':''}>${m}</option>`).join('');
+  const st = t.start || {mon:1, day:1}, en = t.end || {mon:12, day:31};
+  const offs = [-45,-30,-15,0,15,30,45].map(o => `<option value="${o}" ${o===t.min?'selected':''}>${o===0?'right at':Math.abs(o)+' min '+(o<0?'before':'after')}</option>`).join('');
+  const when = kind === 'clock'
+    ? `<input type="time" value="${String(t.hour).padStart(2,'0')}:${String(t.min).padStart(2,'0')}" style="width:auto">`
+    : `<select data-off style="width:auto">${offs}</select><span class="mute">${kind}</span>`;
+  const el = document.createElement('div'); el.className = 'card timer';
+  el.innerHTML = `
+    <label class="toggle"><input type="checkbox" ${t.en ? 'checked' : ''}><i></i></label>
+    <div class="row">${when}${onDelete ? '<button class="iconbtn" data-del title="Delete" style="margin-left:auto">' + ICON.trash + '</button>' : ''}</div>
+    <span class="mute">Scene</span><select data-ps>${opts(t.macro)}</select>
+    <span class="mute">Days</span><div class="days">${DOW.map((d,b) => `<button class="${(t.dow ?? 127) >> b & 1 ? 'on' : ''}">${d}</button>`).join('')}</div>
+    <span class="mute">Dates</span><div class="row dates"><select data-sm>${mopts(st.mon)}</select><input data-sd type="number" min="1" max="31" value="${st.day}"><span class="mute">–</span><select data-em>${mopts(en.mon)}</select><input data-ed type="number" min="1" max="31" value="${en.day}"></div>`;
+  const q = s => el.querySelector(s);
+  const sync = () => {
+    t.en = q('input[type=checkbox]').checked ? 1 : 0;
+    if (kind === 'clock'){ const v = q('input[type=time]').value; if (v){ const [h, m] = v.split(':').map(Number); t.hour = h; t.min = m; } }
+    else t.min = +q('[data-off]').value;
+    t.macro = +q('[data-ps]').value;
+    t.start = {mon:+q('[data-sm]').value, day:+q('[data-sd]').value}; t.end = {mon:+q('[data-em]').value, day:+q('[data-ed]').value};
+  };
+  el.querySelectorAll('input,select').forEach(x => x.addEventListener('change', sync));
+  el.querySelectorAll('.days button').forEach((b, bit) => b.onclick = () => { t.dow = (t.dow ?? 127) ^ (1 << bit); b.classList.toggle('on'); });
+  if (onDelete) q('[data-del]').onclick = onDelete;
+  return el;
+}
+function drawTimers(){
+  const box = $('#timers'); box.innerHTML = '';
+  clockT.sort((a, b) => a.hour*60 + a.min - (b.hour*60 + b.min));
+  clockT.forEach((t, i) => box.appendChild(timerCard(t, 'clock', () => { clockT.splice(i, 1); drawTimers(); })));
+  box.appendChild(timerCard(sunset, 'sunset'));
+  box.appendChild(timerCard(sunrise, 'sunrise'));
+  if (!tLoc) box.insertAdjacentHTML('beforeend', '<p class="mute">⚠ This controller has no location set, so sunset/sunrise times won\'t run. Set it in Setup → WLED settings → Time & Macros.</p>');
+  $('#addTimer').disabled = clockT.length >= 8;
+}
+const timerPayload = () => ({timers:{ins:[...clockT, sunrise, sunset]}});
+$('#tzone').onchange = e => { tZone = +e.target.value; renderTimers(); };
+$('#addTimer').onclick = () => { clockT.push({en:1, hour:18, min:0, macro:0, dow:127, start:{mon:1,day:1}, end:{mon:12,day:31}}); drawTimers(); };
+$('#saveTimers').onclick = async () => {
+  const z = zones[tZone];
+  try{ await api(z, '/json/cfg', timerPayload(), 8000); toast(`Saved to ${z.name}`); }
+  catch{ toast(`Couldn't save to ${z.name}`); }
+};
+$('#copyTimers').onclick = async () => {
+  const others = zones.filter((z, i) => i !== tZone && z.online);
+  if (!others.length) return toast('No other zones online');
+  if (!confirm(`Replace the schedule on ${others.map(z => z.name).join(', ')} with this one?`)) return;
+  const res = await Promise.allSettled(others.map(z => api(z, '/json/cfg', timerPayload(), 8000)));
+  toast(`Copied to ${res.filter(r => r.status === 'fulfilled').length} of ${others.length} zones`);
+};
+$('#nlGo').onclick = () => { send({on:true, nl:{on:true, dur:+$('#nlDur').value, mode:1, tbri:0}}); toast(`Fading off over ${$('#nlDur').selectedOptions[0].text}`); };
+
+/* ---------- settings ---------- */
+function renderSettings(){
+  $('#zoneEdit').innerHTML = '';
+  zones.forEach((z, i) => {
+    const el = document.createElement('div'); el.className = 'card row'; el.style.marginBottom = '8px';
+    el.innerHTML = `<span class="dot ${z.online?'ok':z.online===false?'bad':''}"></span><input class="grow" value="${esc(z.name)}"><span class="mute">${z.ip}${z.info?` · ${z.info.leds.count} LEDs`:''}</span><button title="Remove">✕</button>`;
+    el.querySelector('input').onchange = e => { z.name = e.target.value || z.ip; saveZones(); renderZones(); };
+    el.querySelector('button').onclick = () => { if (confirm(`Remove ${z.name}?`)){ zones.splice(i,1); saveZones(); renderAll(); } };
+    $('#zoneEdit').appendChild(el);
+  });
+  $('#advLinks').innerHTML = zones.map(z => `<a href="http://${z.ip}/" target="_blank" style="color:var(--acc)">${esc(z.name)}</a>`).join('');
+}
+$('#addZone').onclick = async () => {
+  const ip = $('#newIp').value.trim(); if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return toast('Enter an IP like 192.168.1.50');
+  const z = {ip, name:ip, sel:true, presets:{}}; zones.push(z); saveZones(); $('#newIp').value = '';
+  await loadZone(z); renderAll(); toast(z.online ? 'Zone added' : 'Added, but it isn\'t responding');
+};
+
+/* ---------- top controls ---------- */
+$('#power').onclick = () => {
+  const lit = active().some(z => isLit(z.state));
+  if (lit) send({on:false});
+  else send(z => {
+    // If the installer's "Lights off" left segments off, turning the master on alone shows nothing.
+    const segsOff = z.state && z.state.seg && z.state.seg.every(g => g.on === false);
+    return segsOff ? segPatch(z, {}) : {on:true};
+  });
+};
+$('#bri').addEventListener('input', debounce(e => send({on:true, bri:+e.target.value}), 120));
+$('#search').addEventListener('input', renderScenes);
+$('#refreshBtn').onclick = loadAll;
+/* ---------- navigation ----------
+   Four tabs (Home, Scenes, Design, Calendar); Color, Effects and Setup open from Home / the gear and
+   slide in from the side. The glass pill behind the active tab glides between tabs. */
+const TABS = ['home', 'scenes', 'design', 'sched'];
+let curPage = 'home';
+function movePill(){
+  const b = document.querySelector('.tabs button.act'), pill = $('#tabpill');
+  if (!b){ pill.style.opacity = 0; return; }
+  pill.style.opacity = 1; pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translateX(${b.offsetLeft}px)`;
+}
+function go(p){
+  if (!$('#p-' + p)) return;
+  if (p !== curPage){
+    const pg = $('#p-' + p);
+    document.querySelectorAll('.page').forEach(x => x.classList.remove('act', 'in', 'push'));
+    pg.classList.add('act', TABS.includes(p) ? 'in' : 'push');
+    curPage = p; document.body.dataset.page = p;
+    window.scrollTo({top:0});
+  }
+  const tab = TABS.includes(p) ? p : p === 'set' ? null : 'home';
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('act', x.dataset.p === tab));
+  movePill();
+  if (p === 'sched') renderTimers();
+  if (p === 'design') renderDesign();
+  if (p === 'home') renderQuick();
+  if (pvOn){ sizePv(); drawPv(); }
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go], .tabs button'); if (b) go(b.dataset.go || b.dataset.p); });
+window.addEventListener('resize', movePill);
+document.body.dataset.page = 'home';
+
+/* ---------- home: quick scenes ---------- */
+function renderQuick(){
+  const box = $('#quick'); if (!box) return;
+  const scenes = allScenes(), items = [];
+  const z = primary(), curPs = z && z.state && isLit(z.state) ? z.state.ps : null;
+  const tn = cal ? themeFor(new Date()) : null, t = tn && scenes.find(s => s.n === tn);
+  if (t) items.push({label:'Tonight', sub:t.n, id:t.id, cols:sceneColors(t.p)});
+  items.push({label:'Warm white', sub:'Every bulb', white:true, cols:['#ffc98a']});
+  const add = (s, sub) => { if (s && !items.some(i => i.id === s.id)) items.push({label:s.n, sub, id:s.id, cols:sceneColors(s.p)}); };
+  favs.forEach(id => add(scenes.find(s => s.id === id), 'Favorite'));
+  myPats.forEach(p => add(scenes.find(s => s.id === p.id), 'Your pattern'));
+  if (items.length < 4) ['ACCENT 3', '2 Warm White'].forEach(n => add(scenes.find(s => s.n === n), 'Scene'));
+  box.innerHTML = '';
+  items.slice(0, 8).forEach(it => {
+    const b = document.createElement('button'); b.className = 'qtile' + (it.id != null && it.id === curPs ? ' cur' : ''); b.dataset.id = it.id ?? '';
+    b.innerHTML = `<b>${esc(it.label)}</b><small>${esc(it.sub || '')}</small><span class="sw">${it.cols.map(c => `<i style="background:${c};box-shadow:0 0 10px ${c}"></i>`).join('')}</span>`;
+    b.onclick = async () => {
+      if (it.white) setColor(WHITES[0][1]);
+      else await send(z => z.presets && z.presets[it.id] ? {ps:it.id} : {});
+      toast(it.label === 'Tonight' ? it.sub : it.label);
+      setTimeout(refreshStates, 600);
+    };
+    box.appendChild(b);
+  });
+  if (items.length < 3) box.insertAdjacentHTML('beforeend', '<p class="mute" style="grid-column:1/-1;margin:2px 4px">Star scenes in Scenes to pin them here.</p>');
+}
+
+/* ---------- pattern designer ----------
+   A repeating sequence of colors is built from overlapping WLED segments: segment k covers the whole
+   strip with grouping = bulbs per color, spacing = rest of the cycle, offset = k's place in the cycle.
+   Each segment runs the chosen effect with the "Color 1" palette (pal 2), so motion keeps each color.
+   Colors are [r,g,b,w]; the strips have a dedicated warm-white channel. */
+const PD_COLORS = [
+  ['Red',[255,0,0,0]],['Orange',[255,80,0,0]],['Gold',[255,170,0,0]],['Yellow',[255,230,0,0]],
+  ['Green',[0,255,0,0]],['Teal',[0,200,160,0]],['Blue',[0,0,255,0]],['Navy',[0,30,150,0]],
+  ['Purple',[140,0,255,0]],['Pink',[255,40,130,0]],['Warm white',[0,0,0,255]],['Bright white',[255,255,255,255]],
+  ['Off',[0,0,0,0]],
+];
+const C = Object.fromEntries(PD_COLORS);
+const PD_STARTERS = [
+  ['Christmas', [C.Red, C['Warm white'], C.Green], 3],
+  ['Candy cane', [C.Red, C['Bright white']], 4],
+  ['USA', [C.Red, C['Bright white'], C.Blue], 3],
+  ['Utes', [[204,0,0,0], C['Bright white']], 4],
+  ['BYU', [C.Navy, C['Bright white']], 4],
+  ['Halloween', [C.Orange, C.Purple], 3],
+  ['Valentine', [C.Red, C.Pink, C['Bright white']], 2],
+  ["St. Patrick's", [C.Green, C['Warm white'], C.Gold], 3],
+  ['Easter', [[255,120,180,0],[100,170,255,0],[255,220,90,0],[80,255,160,0]], 2],
+  ['Hanukkah', [C.Blue, C['Bright white']], 3],
+];
+const PD_MOTION = {
+  still:   {label:'Still',   fx:0,  ix:128},
+  twinkle: {label:'Twinkle', fx:80, ix:180},
+  wave:    {label:'Wave',    fx:15, ix:128},
+  glow:    {label:'Glow',    fx:2,  ix:128},
+  glitter: {label:'Glitter', fx:87, ix:60},
+};
+let pd = LS.get('pdDraft', {cols:[C.Red, C['Warm white'], C.Green], len:3, gap:0, motion:'still', sx:110});
+let pdSel = -1, pdPreviewing = false, pdEditId = 0;
+let myPats = LS.get('patterns', []); // [{id, n, d}]
+const rgbwCss = ([r,g,b,w=0], f = 1) => {
+  const R = Math.min(255, r + w), G = Math.min(255, g + w*.78), B = Math.min(255, b + w*.5);
+  return [R, G, B].map(v => Math.round(v * f));
+};
+const toHex = a => a.map(v => v.toString(16).padStart(2, '0')).join('');
+const isOff = c => c.every(v => !v);
+const pdSave = () => LS.set('pdDraft', pd);
+function pdChanged(){ pdPreviewing = true; pdSave(); renderDesign(); }
+
+function renderDesign(){
+  $('#pdStarters').innerHTML = '';
+  PD_STARTERS.forEach(([n, cols, len]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = n;
+    b.onclick = () => { pd.cols = cols.map(c => [...c]); pd.len = len; pdSel = -1; pdEditId = 0; $('#pdName').value = ''; pdChanged(); };
+    $('#pdStarters').appendChild(b);
+  });
+  const seq = $('#pdSeq'); seq.innerHTML = '';
+  pd.cols.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'sw' + (i === pdSel ? ' sel' : '') + (isOff(c) ? ' off' : '');
+    b.style.background = '#' + toHex(rgbwCss(c)); b.title = 'Change color';
+    b.onclick = () => { pdSel = pdSel === i ? -1 : i; renderDesign(); };
+    if (pd.cols.length > 1){
+      const x = document.createElement('b'); x.textContent = '✕';
+      x.onclick = e => { e.stopPropagation(); pd.cols.splice(i, 1); pdSel = -1; pdChanged(); };
+      b.appendChild(x);
+    }
+    seq.appendChild(b);
+  });
+  if (pd.cols.length < 8){
+    const a = document.createElement('button'); a.className = 'add'; a.textContent = '+'; a.title = 'Add a color';
+    a.onclick = () => { pd.cols.push([...C['Warm white']]); pdSel = pd.cols.length - 1; pdChanged(); };
+    seq.appendChild(a);
+  }
+  $('#pdPickBox').style.display = pdSel >= 0 ? '' : 'none';
+  if (pdSel >= 0 && !$('#pdPal').children.length){
+    PD_COLORS.forEach(([n, c]) => {
+      const b = document.createElement('button'); b.title = n;
+      if (isOff(c)){ b.style.background = '#222'; b.style.color = '#aaa'; b.textContent = 'off'; }
+      else b.style.background = '#' + toHex(rgbwCss(c));
+      if (c[3]) b.textContent = c[0] ? 'bright' : 'warm';
+      b.onclick = () => { if (pdSel >= 0){ pd.cols[pdSel] = [...c]; pdChanged(); } };
+      $('#pdPal').appendChild(b);
+    });
+  }
+  $('#pdLen').value = pd.len; $('#pdLv').textContent = pd.len;
+  $('#pdGap').value = pd.gap; $('#pdGv').textContent = pd.gap || 'none';
+  $('#pdSpeed').value = pd.sx; $('#pdSv').textContent = Math.round(pd.sx / 2.55) + '%';
+  $('#pdMotion').innerHTML = '';
+  Object.entries(PD_MOTION).forEach(([k, m]) => {
+    const b = document.createElement('button'); b.className = 'chip' + (pd.motion === k ? ' act' : ''); b.textContent = m.label;
+    b.onclick = () => { pd.motion = k; pdChanged(); };
+    $('#pdMotion').appendChild(b);
+  });
+  $('#pdSpeedBox').style.display = pd.motion === 'still' ? 'none' : '';
+  $('#pdSave').textContent = pdEditId ? 'Update scene' : 'Save as scene';
+  renderMine();
+}
+$('#pdCustom').addEventListener('input', e => { if (pdSel >= 0){ pd.cols[pdSel] = [...hexRgb(e.target.value), 0]; pdChanged(); } });
+$('#pdLen').addEventListener('input', e => { pd.len = +e.target.value; pdChanged(); });
+$('#pdGap').addEventListener('input', e => { pd.gap = +e.target.value; pdChanged(); });
+$('#pdSpeed').addEventListener('input', e => { pd.sx = +e.target.value; pdChanged(); });
+
+// What the design looks like on a run of n bulbs at time t (seconds); same format as the live feed.
+function designFrame(n, t){
+  const K = pd.cols.length, L = pd.len, G = pd.gap, cyc = K * (L + G), s = pd.sx / 255;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++){
+    const p = i % cyc, k = Math.floor(p / (L + G));
+    if (p % (L + G) >= L || isOff(pd.cols[k])){ out[i] = '000000'; continue; }
+    let f = 1, col = pd.cols[k];
+    const grp = Math.floor(i / L);
+    switch (pd.motion){
+      case 'twinkle': f = .2 + .8 * (.5 + .5 * Math.sin(t * (1 + 3*s) + (grp * 2654435761 % 1000) / 159)); break;
+      case 'wave':    f = .1 + .9 * Math.max(0, Math.sin(i / (cyc * 2) * 6.283 - t * (1 + 5*s))); break;
+      case 'glow':    f = .25 + .75 * (.5 + .5 * Math.sin(t * (.6 + 2.5*s))); break;
+      case 'glitter': if (Math.random() < .03 + .05*s) col = [255,255,255,255]; break;
+    }
+    out[i] = toHex(rgbwCss(col, f));
+  }
+  return out;
+}
+const designMode = () => pdPreviewing && $('#p-design').classList.contains('act');
+
+function patternState(z, d = pd){
+  const n = (z.info && z.info.leds && z.info.leds.count) || 300;
+  const K = d.cols.length, L = d.len, G = d.gap, cyc = K * (L + G), m = PD_MOTION[d.motion] || PD_MOTION.still;
+  const seg = d.cols.map((c, k) => ({id:k, start:0, stop:n, grp:L, spc:cyc - L, of:k * (L + G), on:true, bri:255,
+    fx:m.fx, sx:d.sx, ix:m.ix, pal:2, col:[c, [0,0,0,0], [0,0,0,0]], rev:false, mi:false, frz:false, sel:k === 0}));
+  (z.state && z.state.seg || []).forEach(s => { if (s.id >= K) seg.push({id:s.id, stop:0}); });
+  return {on:true, mainseg:0, seg};
+}
+$('#pdTry').onclick = async () => {
+  pdPreviewing = false;
+  await send(z => patternState(z));
+  toast('Showing on the house');
+  setTimeout(refreshStates, 600);
+};
+$('#pdSave').onclick = async () => {
+  const n = $('#pdName').value.trim();
+  if (!n){ $('#pdName').focus(); return toast('Give it a name first'); }
+  const targets = active(); if (!targets.length) return toast('No zones selected');
+  // same preset id on every zone so Home Assistant and the schedule can use it on both
+  const used = new Set(); zones.forEach(z => Object.keys(z.presets || {}).forEach(k => used.add(+k)));
+  let id = pdEditId;
+  if (!id){ for (let k = 250; k >= 100; k--) if (!used.has(k)){ id = k; break; } }
+  if (!id) return toast('No free scene slots');
+  pdPreviewing = false;
+  await send(z => ({...patternState(z), psave:id, n, ib:true, sb:true}));
+  myPats = myPats.filter(p => p.id !== id).concat({id, n, d:JSON.parse(JSON.stringify(pd))});
+  LS.set('patterns', myPats); pdEditId = id;
+  toast(`Saved "${n}"`);
+  await sleep(1200);
+  await Promise.all(targets.map(async z => { try{ z.presets = await api(z, '/presets.json', undefined, 6000); }catch{} }));
+  renderScenes(); renderDesign();
+};
+function renderMine(){
+  const box = $('#pdMine'); box.innerHTML = '';
+  if (!myPats.length){ box.innerHTML = '<p class="mute" style="margin:0 4px">Patterns you save show up here and in Scenes → My patterns.</p>'; return; }
+  myPats.slice().sort((a, b) => a.n.localeCompare(b.n)).forEach(p => {
+    const el = document.createElement('div'); el.className = 'card mine';
+    el.innerHTML = `<span class="sw">${p.d.cols.map(c => `<i style="background:#${toHex(rgbwCss(c))}"></i>`).join('')}</span>
+      <span class="grow" style="font-weight:600">${esc(p.n)}</span>
+      <button data-a="on">Show</button><button data-a="edit">Edit</button><button class="iconbtn" data-a="del" title="Delete">${ICON.trash}</button>`;
+    el.querySelector('[data-a=on]').onclick = async () => { pdPreviewing = false; await send(z => z.presets && z.presets[p.id] ? {ps:p.id} : patternState(z, p.d)); toast(p.n); setTimeout(refreshStates, 600); };
+    el.querySelector('[data-a=edit]').onclick = () => { pd = JSON.parse(JSON.stringify(p.d)); pdEditId = p.id; $('#pdName').value = p.n; pdSel = -1; pdChanged(); window.scrollTo(0, 0); };
+    el.querySelector('[data-a=del]').onclick = async () => {
+      if (!confirm(`Delete "${p.n}" from the lights?`)) return;
+      await Promise.allSettled(zones.filter(z => z.online).map(z => api(z, '/json/state', {pdel:p.id})));
+      myPats = myPats.filter(x => x.id !== p.id); LS.set('patterns', myPats);
+      if (pdEditId === p.id) pdEditId = 0;
+      zones.forEach(z => { if (z.presets) delete z.presets[p.id]; });
+      renderScenes(); renderDesign(); toast('Deleted');
+    };
+    box.appendChild(el);
+  });
+}
+
+/* ---------- live preview ----------
+   WLED's /json/live returns the color every bulb is showing right now (sampled down on long runs).
+   We draw each zone along a simple outline: the front roofline, and a straight run for the patio. */
+/* The front is traced from a photo of the house (857 px wide, roof peak at y 765, garage bottom at 1230)
+   and scaled into the top of the canvas. "runs" are the light lines; bulbs are spread along them by length. */
+const PH = (x, y) => [.02 + x / 857 * .96, .03 + (y - 765) / 465 * .72];
+const PHR = (x1, y1, x2, y2) => [PH(x1, y1), PH(x2, y1), PH(x2, y2), PH(x1, y2)];
+const SHAPES = {
+  house: {
+    runs: [
+      // straightened: the photo was taken at an angle, so eaves are drawn level and gables symmetric
+      [PH(62,812), PH(177,775), PH(292,812), PH(470,812)],   // upper left gable and the eave behind it
+      [PH(420,885), PH(608,790), PH(796,885)],               // big right gable
+      [PH(488,885), PH(612,822), PH(736,885)],               // small gable inside it
+      [PH(0,956), PH(857,956)],                              // porch and garage eave
+    ],
+    body: [
+      [PH(78,817), PH(177,782), PH(276,817), PH(470,817), PH(608,797), PH(772,885), PH(772,952), PH(78,952)], // upper story
+      [PH(0,960), PH(857,960), PH(857,1230), PH(455,1230), PH(455,1112), PH(0,1112)],                         // ground floor
+    ],
+    holes: [
+      PHR(538,1062,857,1230),                                          // garage door
+      PHR(325,995,415,1105),                                           // front door
+      PHR(132,983,260,1066),                                           // front window
+      PHR(150,832,258,915), PHR(350,858,398,915), PHR(522,880,585,945), PHR(632,885,695,948), // upstairs windows
+    ],
+    label: [.03, .84],
+  },
+  line: {runs:[[[.08,.905],[.92,.905]]], label:[.08, .98]},
+};
+const shapeFor = (z, i) => z.ip === '192.168.1.235' ? SHAPES.house : z.ip === '192.168.1.120' ? SHAPES.line
+  : i === 0 ? SHAPES.house : SHAPES.line;
+const WIDGET = /[?&]widget\b/.test(location.search);
+if (WIDGET){ document.body.classList.add('widget'); setInterval(renderHaSched, 60000); }
+let pvOn = WIDGET || LS.get('pv', true);
+const cv = $('#pv'), cx = cv.getContext('2d');
+function sizePv(){
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 340, h = Math.round(w * 0.66);
+  cv.style.height = h + 'px'; cv.width = w * dpr; cv.height = h * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+// n bulbs spread evenly by length over several separate runs (no bulbs on the jumps between runs)
+function pathPoints(runs, w, h, n){
+  const segs = []; let total = 0;
+  runs.forEach(run => { for (let i = 1; i < run.length; i++){
+    const a = [run[i-1][0]*w, run[i-1][1]*h], b = [run[i][0]*w, run[i][1]*h], d = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    segs.push({a, b, d}); total += d;
+  }});
+  const out = [];
+  for (let k = 0; k < n; k++){
+    let t = (k + .5) / n * total, i = 0;
+    while (i < segs.length - 1 && t > segs[i].d){ t -= segs[i].d; i++; }
+    const {a, b, d} = segs[i], f = d ? t / d : 0;
+    out.push([a[0] + (b[0]-a[0]) * f, a[1] + (b[1]-a[1]) * f]);
+  }
+  return out;
+}
+const poly = (pts, w, h) => { cx.beginPath(); pts.forEach(([x, y], i) => i ? cx.lineTo(x*w, y*h) : cx.moveTo(x*w, y*h)); cx.closePath(); };
+// average color of the lit bulbs, used to wash the walls the way the real lights do
+function avgColor(leds){
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < leds.length; i += 3){ const v = parseInt(leds[i], 16); if (!v) continue; r += v >> 16; g += v >> 8 & 255; b += v & 255; n++; }
+  return n ? [r / n, g / n, b / n, n / Math.ceil(leds.length / 3)] : null;
+}
+function drawPv(){
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  cx.clearRect(0, 0, w, h);
+  zones.forEach((z, zi) => {
+    const sh = shapeFor(z, zi);
+    const dm = designMode();
+    const leds = dm ? (z.sel ? designFrame(Math.min(400, (z.info && z.info.leds.count) || 150), performance.now() / 1000) : null) : z.live;
+    // the house: faint walls, washed with the lights' average color; windows and doors darker
+    cx.save(); cx.lineJoin = 'round';
+    if (sh.body){
+      const avg = leds && leds.length ? avgColor(leds) : null;
+      sh.body.forEach(p => {
+        poly(p, w, h); cx.fillStyle = 'rgba(255,255,255,.035)'; cx.fill();
+        if (avg){ cx.fillStyle = `rgba(${avg[0]|0},${avg[1]|0},${avg[2]|0},${(.04 + .07 * avg[3]).toFixed(3)})`; cx.fill(); }
+        cx.strokeStyle = 'rgba(255,255,255,.07)'; cx.lineWidth = 1; cx.stroke();
+      });
+      sh.holes.forEach(p => { poly(p, w, h); cx.fillStyle = 'rgba(6,7,10,.55)'; cx.fill(); cx.strokeStyle = 'rgba(255,255,255,.06)'; cx.stroke(); });
+    }
+    cx.strokeStyle = 'rgba(255,255,255,.10)'; cx.lineWidth = 1.5;
+    sh.runs.forEach(run => { cx.beginPath(); run.forEach(([x, y], i) => i ? cx.lineTo(x*w, y*h) : cx.moveTo(x*w, y*h)); cx.stroke(); });
+    cx.fillStyle = '#8b96a5'; cx.font = '11px -apple-system,Segoe UI,sans-serif';
+    cx.fillText(z.name + (z.online === false ? ' · offline' : z.sel ? '' : ' · not selected'), sh.label[0]*w, sh.label[1]*h);
+    cx.restore();
+    if (!leds || !leds.length) return;
+    const pts = pathPoints(sh.runs, w, h, leds.length);
+    const r = Math.max(1.4, Math.min(2.6, w / leds.length * .9));
+    leds.forEach((hex, i) => {
+      const [x, y] = pts[i];
+      if (hex === '000000'){ cx.fillStyle = '#1b222b'; cx.beginPath(); cx.arc(x, y, 1.2, 0, 7); cx.fill(); return; }
+      const c = '#' + hex;
+      cx.save(); cx.globalAlpha = .35; cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r * 3, 0, 7); cx.fill(); cx.restore();
+      cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
+    });
+  });
+  if (designMode()){
+    cx.save(); cx.fillStyle = '#f5b14c'; cx.font = '600 12px -apple-system,Segoe UI,sans-serif'; cx.textAlign = 'right';
+    cx.fillText('Preview of your design', w - 8, 16); cx.restore();
+  }
+}
+/* Newer WLED (0.15+) dropped HTTP /json/live; the same data comes over the websocket after {"lv":true}
+   as binary frames: 'L', version, then RGB triplets. Only one live viewer per controller at a time. */
+function liveWs(z){
+  if (z.ws && z.ws.readyState <= 1){
+    // another viewer can take over the controller's single live slot; ask for it back when frames stop
+    if (z.ws.readyState === 1 && Date.now() - (z.liveT || 0) > 3000 && Date.now() - (z.liveAsk || 0) > 3000){ z.liveAsk = Date.now(); try{ z.ws.send('{"lv":true}'); }catch{} }
+    return;
+  }
+  try{
+    const ws = new WebSocket(`ws://${z.ip}/ws`); ws.binaryType = 'arraybuffer'; z.ws = ws;
+    ws.onopen = () => ws.send('{"lv":true}');
+    ws.onmessage = e => {
+      if (typeof e.data === 'string') return;
+      const b = new Uint8Array(e.data); if (b[0] !== 76) return;
+      const out = []; for (let i = b[1] === 2 ? 4 : 2; i + 2 < b.length; i += 3) out.push(toHex([b[i], b[i+1], b[i+2]]));
+      z.live = out; z.liveT = Date.now();
+    };
+    ws.onclose = ws.onerror = () => { if (z.ws === ws) z.ws = null; };
+  }catch{ z.ws = null; }
+}
+function closeLive(){ zones.forEach(z => { if (z.ws){ try{ z.ws.send('{"lv":false}'); z.ws.close(); }catch{} z.ws = null; } }); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function pvLoop(){
+  for (;;){
+    if (pvOn && !document.hidden && designMode()){ drawPv(); await sleep(90); continue; }
+    if (pvOn && !document.hidden){
+      let ok = 0;
+      await Promise.all(zones.map(async z => {
+        if (z.online === false) { z.live = null; return; }
+        if (z.liveWs){ liveWs(z); if (Date.now() - (z.liveT || 0) < 4000) ok++; else z.live = null; return; }
+        try{ const r = await api(z, '/json/live', undefined, 1500); z.live = r.leds; ok++; }
+        catch(e){ z.live = null; if (z.online) { z.liveWs = true; liveWs(z); } }
+      }));
+      $('#pvDot').className = 'dot ' + (ok ? 'ok' : 'bad');
+      drawPv();
+      await sleep(250);
+    } else { closeLive(); await sleep(800); }
+  }
+}
+function applyPvVisibility(){
+  cv.style.display = pvOn ? 'block' : 'none'; $('#pvToggle').textContent = pvOn ? 'Hide' : 'Show';
+  if (pvOn){ sizePv(); drawPv(); }
+}
+$('#pvToggle').onclick = () => { pvOn = !pvOn; LS.set('pv', pvOn); applyPvVisibility(); };
+window.addEventListener('resize', () => { if (pvOn){ sizePv(); drawPv(); } });
+applyPvVisibility(); pvLoop();
+
+/* ---------- utils ---------- */
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function hexRgb(h){ const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+/* ---------- self-update (Android app only) ----------
+   Checks the latest GitHub release at most every 6 hours; if it is newer, offer a one-tap update. */
+const REPO = 'whiteli9htnin/house-lights';
+const verParts = v => String(v).replace(/^v/, '').split('.').map(n => parseInt(n) || 0);
+const newer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < Math.max(x.length, y.length); i++){ if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; };
+let updAsset = null;
+async function checkUpdate(force){
+  if (!window.Android) return;
+  const mine = Android.version(); $('#appVer').style.display = ''; $('#verNow').textContent = 'House Lights ' + mine;
+  if (!force && Date.now() - LS.get('updChecked', 0) < 6*36e5 && !LS.get('updTag', '')) return;
+  try{
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {cache:'no-store'});
+    if (!r.ok) throw 0;
+    const rel = await r.json(), a = (rel.assets || []).find(x => /\.apk$/i.test(x.name));
+    LS.set('updChecked', Date.now());
+    if (a && newer(rel.tag_name, mine)){
+      updAsset = a.browser_download_url; LS.set('updTag', rel.tag_name);
+      $('#updTxt').textContent = `Version ${rel.tag_name.replace(/^v/, '')}` + (rel.name && rel.name !== rel.tag_name ? ' · ' + rel.name.replace(/^v?[\d.]+\s*[-·:]?\s*/, '') : '');
+      $('#updCard').hidden = false; $('#verMsg').textContent = `Version ${rel.tag_name.replace(/^v/, '')} is ready to install.`;
+    } else {
+      LS.set('updTag', ''); $('#updCard').hidden = true; $('#verMsg').textContent = 'You have the latest version.';
+      if (force) toast('You have the latest version');
+    }
+  }catch{ if (force) toast("Couldn't reach GitHub"); }
+}
+$('#updGo').onclick = () => { if (!updAsset) return; Android.update(updAsset); $('#updGo').disabled = true; $('#updGo').textContent = 'Downloading…'; toast('Downloading update'); };
+$('#verCheck').onclick = () => checkUpdate(true);
+function updateFailed(){ $('#updGo').disabled = false; $('#updGo').textContent = 'Update'; toast('Download failed, try again'); }
+setTimeout(() => checkUpdate(false), 2500);
+
+let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1800); }
+
+// offer the APK on Android browsers, but not inside the APK itself (which loads from file://)
+if (/Android/i.test(navigator.userAgent) && location.protocol !== 'file:') $('#apkBox').style.display = '';
+loadAll();
+setInterval(() => { if (!document.hidden) refreshStates(); }, 8000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStates(); });
+</script>
+</body>
+</html>
