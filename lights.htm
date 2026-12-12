@@ -1396,15 +1396,17 @@ async function checkUpdate(force){
       updAsset = a.browser_download_url; LS.set('updTag', rel.tag_name);
       $('#updTxt').textContent = `Version ${rel.tag_name.replace(/^v/, '')}` + (rel.name && rel.name !== rel.tag_name ? ' · ' + rel.name.replace(/^v?[\d.]+\s*[-·:]?\s*/, '') : '');
       $('#updCard').hidden = false; $('#verMsg').textContent = `Version ${rel.tag_name.replace(/^v/, '')} is ready to install.`;
+      $('#verCheck').textContent = 'Update'; $('#verCheck').className = 'primary';
     } else {
-      LS.set('updTag', ''); $('#updCard').hidden = true; $('#verMsg').textContent = 'You have the latest version.';
+      LS.set('updTag', ''); $('#updCard').hidden = true; $('#verCheck').textContent = 'Check now'; $('#verCheck').className = ''; $('#verMsg').textContent = 'You have the latest version.';
       if (force) toast('You have the latest version');
     }
   }catch{ if (force) toast("Couldn't reach GitHub"); }
 }
-$('#updGo').onclick = () => { if (!updAsset) return; Android.update(updAsset); $('#updGo').disabled = true; $('#updGo').textContent = 'Downloading…'; toast('Downloading update'); };
-$('#verCheck').onclick = () => checkUpdate(true);
-function updateFailed(){ $('#updGo').disabled = false; $('#updGo').textContent = 'Update'; toast('Download failed, try again'); }
+function startUpdate(btn){ if (!updAsset) return; Android.update(updAsset); [$('#updGo'), $('#verCheck')].forEach(b => { b.disabled = true; b.textContent = 'Downloading…'; }); toast('Downloading update'); }
+$('#updGo').onclick = () => startUpdate();
+$('#verCheck').onclick = () => updAsset ? startUpdate($('#verCheck')) : checkUpdate(true);
+function updateFailed(){ [$('#updGo'), $('#verCheck')].forEach(b => { b.disabled = false; b.textContent = 'Update'; }); toast('Download failed, try again'); }
 setTimeout(() => checkUpdate(false), 2500);
 
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1800); }
