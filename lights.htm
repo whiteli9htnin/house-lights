@@ -15,7 +15,7 @@
   --line:rgba(255,255,255,.09);--r:22px;--ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{overflow-x:clip;margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 body{padding:0 16px calc(env(safe-area-inset-bottom) + 108px);max-width:640px;margin:0 auto;min-height:100vh;background:transparent}
 
 /* ambient light: soft blobs tinted by what the lights are showing */
@@ -203,6 +203,13 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 .cal .when select,.cal .when input{width:auto;flex:1 1 70px;padding:8px 6px}
 .cal .when input[type=number]{flex:0 0 54px;text-align:center}
 .cal.dis{opacity:.5}
+/* setup: zone rows fit any width */
+.zedit{display:flex;align-items:center;gap:10px}
+.zname{flex:1;min-width:0}
+.zname input{width:100%;min-width:0;background:none;border-color:transparent;padding:4px 6px;margin-left:-6px;font-weight:600}
+.zname input:focus{border-color:rgba(242,196,109,.55);background:rgba(255,255,255,.06)}
+.zname small{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row input{min-width:0}
 .upd{display:flex;align-items:center;gap:12px;margin-top:16px;border-color:rgba(242,196,109,.45);background:rgba(242,196,109,.1);animation:pin .34s var(--ease)}
 .upd[hidden]{display:none}
 .upd b{font-weight:600}
@@ -929,7 +936,8 @@ function renderSettings(){
   $('#zoneEdit').innerHTML = '';
   zones.forEach((z, i) => {
     const el = document.createElement('div'); el.className = 'card row'; el.style.marginBottom = '8px';
-    el.innerHTML = `<span class="dot ${z.online?'ok':z.online===false?'bad':''}"></span><input class="grow" value="${esc(z.name)}"><span class="mute">${z.ip}${z.info?` · ${z.info.leds.count} LEDs`:''}</span><button title="Remove">✕</button>`;
+    el.className = 'card zedit';
+    el.innerHTML = `<span class="dot ${z.online?'ok':z.online===false?'bad':''}"></span><div class="zname"><input value="${esc(z.name)}" aria-label="Zone name"><small class="mute">${z.ip}${z.info?` · ${z.info.leds.count} bulbs`:''}${z.online===false?' · offline':''}</small></div><button class="iconbtn" title="Remove" aria-label="Remove ${esc(z.name)}">${ICON.trash}</button>`;
     el.querySelector('input').onchange = e => { z.name = e.target.value || z.ip; saveZones(); renderZones(); };
     el.querySelector('button').onclick = () => { if (confirm(`Remove ${z.name}?`)){ zones.splice(i,1); saveZones(); renderAll(); } };
     $('#zoneEdit').appendChild(el);
