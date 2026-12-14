@@ -388,7 +388,8 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
     <p class="mute" style="margin:8px 0 0">After it downloads, open it and allow installing from your browser when Android asks.</p></div>
   </div>
   <h2>Away from home</h2>
-  <div class="card row"><span class="dot" id="remDot"></span><div class="grow"><b id="remTitle">Not set up yet</b><div class="mute" id="remMsg">Open the app once on home Wi-Fi and it sets itself up.</div></div></div>
+  <div class="card row"><span class="dot" id="remDot"></span><div class="grow"><b id="remTitle">Not set up yet</b><div class="mute" id="remMsg">Open the app once on home Wi-Fi, or paste a setup code below.</div></div></div>
+  <div class="row" id="remPair" style="margin-top:8px"><input id="remCode" class="grow" placeholder="Paste setup code" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="remGo">Connect</button></div>
   <div id="appVer" style="display:none">
     <h2>App version</h2>
     <div class="card row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
@@ -582,7 +583,7 @@ function renderStatus(){
   const lit = active().some(a => isLit(a.state));
   $('#power').classList.toggle('lit', lit);
   $('#hello').textContent = greeting();
-  if (!s){ $('#status').textContent = zones.some(z => z.online) ? 'No zones selected' : (REMOTE ? 'Can\'t reach lights. Is the home PC on?' : 'Can\'t reach lights. Open the app once on home Wi-Fi to set up away-from-home control'); updateAmbient(); return; }
+  if (!s){ $('#status').textContent = zones.some(z => z.online) ? 'No zones selected' : (REMOTE ? 'Can\'t reach lights. Is the home PC on?' : 'Can\'t reach lights. To use them away from home, see Setup'); updateAmbient(); return; }
   const name = presetName(z, s.ps);
   $('#status').textContent = (lit ? `On · ${name || 'Custom'}` : 'Off') + (anyRemote() ? ' · away from home' : '');
   if (document.activeElement !== $('#bri')) $('#bri').value = s.bri;
@@ -1020,11 +1021,27 @@ function renderRemote(){
   if (!$('#remTitle')) return;
   const away = anyRemote();
   $('#remDot').className = 'dot ' + (REMOTE ? 'ok' : '');
+  $('#remPair').style.display = REMOTE ? 'none' : '';
   $('#remTitle').textContent = !REMOTE ? 'Not set up yet' : away ? 'Connected through your home PC' : 'Ready';
-  $('#remMsg').textContent = !REMOTE ? 'Open the app once on home Wi-Fi and it sets itself up.'
+  $('#remMsg').textContent = !REMOTE ? 'Open the app once on home Wi-Fi, or paste a setup code below.'
     : away ? 'You\'re away from home Wi-Fi. Everything still works; the house picture may update a bit slower.'
     : 'Off Wi-Fi, the app connects through your home PC automatically. The PC needs to stay on.';
 }
+// Setup code (for setting up away from home): "HL-" + base64url of {"url","key"}.
+$('#remGo').onclick = async () => {
+  const raw = $('#remCode').value.trim().replace(/\s+/g, ''); let r;
+  try{ r = JSON.parse(atob(raw.replace(/^HL-/i, '').replace(/-/g, '+').replace(/_/g, '/'))); }catch{}
+  if (!r || !/^https:\/\//.test(r.url || '') || !r.key) return toast('That code doesn\'t look right');
+  const url = r.url.replace(/\/$/, ''); $('#remGo').disabled = true; $('#remGo').textContent = 'Checking…';
+  try{
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 10000);
+    const res = await fetch(url + '/ping', {headers:{'X-Key': r.key}, signal:ctl.signal});
+    if (!res.ok) throw new Error(res.status);
+    REMOTE = {url, key:r.key}; LS.set('remote', REMOTE); $('#remCode').value = '';
+    toast('Connected'); renderRemote(); loadAll();
+  }catch(e){ toast(e.message === '403' ? 'That code is out of date' : 'Couldn\'t reach your home PC'); }
+  $('#remGo').disabled = false; $('#remGo').textContent = 'Connect';
+};
 function renderSettings(){
   renderRemote();
   $('#zoneEdit').innerHTML = '';
