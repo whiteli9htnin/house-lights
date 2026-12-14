@@ -431,7 +431,7 @@ zones.forEach(z => {
 if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && !zones.some(z => z.ip === location.hostname))
   zones.unshift({ip:location.hostname, name:'This controller', sel:true});
 zones.forEach(z => { z.online = undefined; z.state = null; z.info = null; z.presets = {}; });
-const saveZones = () => LS.set('zones', zones.map(({ip,name,sel}) => ({ip,name,sel})));
+const saveZones = () => LS.set('zones', zones.map(({ip,name,sel,mac}) => ({ip,name,sel,mac})));
 const active = () => zones.filter(z => z.sel && z.online !== false);
 const primary = () => active()[0] || zones.find(z => z.online) || zones[0];
 
@@ -460,7 +460,9 @@ async function api(z, path, body, timeout = 4000){
   if (mustRelay && REMOTE) z.remote = true;
   try{ return await api1(z, path, body, z.remote ? Math.max(timeout, 8000) : timeout); }
   catch(e){
-    if (!e.net || !REMOTE || mustRelay) throw e;
+    // Off home Wi-Fi, another network may have its own device at this address that answers with
+    // an error or a web page, so any failure of a direct request is a reason to try the relay.
+    if (!REMOTE || mustRelay || (z.remote && !e.net)) throw e;
     z.remote = !z.remote; z.directT = Date.now();  // try the other way once
     if (z.ws){ try{ z.ws.close(); }catch{} z.ws = null; }
     return await api1(z, path, body, z.remote ? Math.max(timeout, 8000) : timeout);
@@ -471,7 +473,9 @@ async function tryDirect(z){
   if (!z.remote || mustRelay || Date.now() - (z.directT || 0) < 45000) return;
   z.directT = Date.now();
   const ctl = new AbortController(); setTimeout(() => ctl.abort(), 1500);
-  try{ const r = await fetch(`http://${z.ip}/json/info`, {signal:ctl.signal}); if (r.ok){ z.remote = false; if (z.ws){ try{ z.ws.close(); }catch{} z.ws = null; } } }catch{}
+  try{
+    const r = await fetch(`http://${z.ip}/json/info`, {signal:ctl.signal}), i = r.ok && await r.json();
+    if (i && i.ver && (!z.mac || i.mac === z.mac)){ z.remote = false; if (z.ws){ try{ z.ws.close(); }catch{} z.ws = null; } } }catch{}
 }
 // On home Wi-Fi, pick up (or refresh) the relay address and key from the controller.
 async function pairRemote(z){
@@ -506,7 +510,10 @@ let effects = [], palettes = [];
 async function loadZone(z){
   try{
     const all = await api(z, '/json');
+    // a different device at this address (on someone else's network) is not our controller
+    if (!z.remote && REMOTE && !(all.info && all.info.ver && (!z.mac || all.info.mac === z.mac))){ z.remote = true; return loadZone(z); }
     z.state = all.state; z.info = all.info; z.online = true;
+    if (!z.mac && all.info.mac){ z.mac = all.info.mac; saveZones(); }
     pairRemote(z);
     if (!effects.length){ effects = all.effects; palettes = all.palettes; }
     try{ z.presets = await api(z, '/presets.json', undefined, 6000); }catch{ z.presets = {}; }

@@ -9,6 +9,13 @@ Only the light controllers below can be reached, and only the paths the app uses
 """
 import asyncio, hmac, pathlib, re, secrets, sys
 from aiohttp import web, ClientSession, ClientTimeout, WSMsgType
+from aiohttp.abc import AbstractAccessLogger
+
+
+class QuietLog(AbstractAccessLogger):
+    def log(self, request, response, time):
+        ua = request.headers.get('User-Agent', '')[:60]
+        self.logger.info('%s %s %s %.2fs %s', response.status, request.method, request.path, time, ua)
 
 HERE = pathlib.Path(__file__).resolve().parent
 KEY_FILE = HERE / 'relay.key'
@@ -124,7 +131,10 @@ def main():
         app.router.add_get(pre + '/ping', ping)
         app.router.add_get(pre + '/z/{ip}/ws', live)
         app.router.add_route('*', pre + '/z/{ip}/{tail:.*}', proxy)
-    web.run_app(app, host='127.0.0.1', port=PORT, print=None)
+    import logging
+    logging.basicConfig(filename=str(HERE / 'relay.log'), level=logging.INFO, format='%(asctime)s %(message)s')
+    web.run_app(app, host='127.0.0.1', port=PORT, print=None,
+                access_log_class=QuietLog)
 
 
 if __name__ == '__main__':
