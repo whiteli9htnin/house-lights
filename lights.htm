@@ -171,7 +171,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .found input[type=text]{width:100%;padding:7px 10px}
 .welcome{display:flex;flex-direction:column;gap:10px;margin-top:4px}
 body.nolights .heroarea,body.nolights #p-home>:not(#welcome):not(#updCard){display:none}
-.welcome[hidden],#awayBox[hidden],.link[hidden]{display:none}
+.welcome[hidden],#awayBox[hidden],#autoBox[hidden],.link[hidden]{display:none}
 .sheetlist button.act{border-color:rgba(242,196,109,.55);color:var(--acc)}
 @keyframes sheetup{from{transform:translateY(30px);opacity:0}}
 @keyframes fadein{from{opacity:0}}
@@ -382,6 +382,12 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
     <div id="haTonight" style="font-size:16px;font-weight:600;margin-bottom:6px">…</div>
     <p class="mute" style="margin:0" id="schedNote"></p>
     <button class="link" id="locBtn" hidden style="margin-top:8px;padding:0">Use my location for exact sunset times</button>
+    <div id="autoBox" hidden style="margin-top:14px">
+      <div class="row"><b class="grow">Turn on by themselves</b><label class="toggle"><input type="checkbox" id="autoOn" aria-label="Turn on by themselves"><i></i></label></div>
+      <div class="row" id="autoTimes" style="margin-top:10px"><span class="mute">On</span><select id="autoSun" class="grow"><option value="0">At sunset</option><option value="-15">15 min before sunset</option><option value="-30">30 min before sunset</option><option value="-45">45 min before sunset</option></select></div>
+      <div class="row" style="margin-top:8px"><span class="mute">Off</span><select id="autoOff" class="grow"><option value="1260">9 PM</option><option value="1320">10 PM</option><option value="1380">11 PM</option><option value="0">Midnight</option><option value="60">1 AM</option></select></div>
+      <p class="mute" id="autoMsg" style="margin:8px 0 0"></p>
+    </div>
   </div>
   <h2>Everyday</h2>
   <div class="card">
@@ -859,7 +865,7 @@ $('#pal').addEventListener('change', e => send(z => segPatch(z, {pal:+e.target.v
 
 /* ---------- schedules (WLED time-controlled presets) ---------- */
 /* WLED stores up to 8 clock timers, then sunrise and sunset. In cfg.json the list is compacted:
-   clock timers first, then entries with hour 255 (first = sunrise, second = sunset). For sun
+   clock timers first, then sunrise (hour 255) and sunset (hour 254; older WLED used 255 for both). For sun
    timers, "min" is an offset in minutes (-59..59). */
 let clockT = [], sunrise = null, sunset = null, tZone = 0, tLoc = true;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -872,12 +878,22 @@ const blankSun = () => ({en:0, hour:255, min:0, macro:0, dow:127, start:{mon:1,d
    Event: {n name, p scene name, on, t:'date'|'nth'|'easter', sm,sd,em,ed | m,nth(1-4, -1 = last),wd(0 = Sun) | off,
            b days before, a days after} */
 const CAL_FILE = 'holidays.json';
-const CAL_DEFAULT = {v:1, def:'ACCENT 3', ev:[
-  {n:'Christmas', p:'christmas 6', on:true, t:'date', sm:12, sd:1, em:12, ed:31},
-  {n:'Halloween', p:'Halloween 3', on:true, t:'date', sm:10, sd:1, em:10, ed:31},
-  {n:'July', p:'America 1', on:true, t:'date', sm:7, sd:1, em:7, ed:31},
-  {n:'Mardi Gras', p:'Mardi Gras 1', on:true, t:'date', sm:4, sd:15, em:4, ed:25},
-]};
+// a first calendar for a house that has none yet, built from the scenes already on its lights
+const CAL_STARTER = [
+  ['Christmas season', {t:'date', sm:12, sd:1, em:12, ed:31}, /christmas|xmas/i],
+  ['Halloween', {t:'date', sm:10, sd:1, em:10, ed:31}, /halloween/i],
+  ["Valentine's Day", {t:'date', sm:2, sd:14, em:2, ed:14}, /valentine/i],
+  ["St. Patrick's Day", {t:'date', sm:3, sd:17, em:3, ed:17}, /st\.? ?pat|clover|leprechaun/i],
+  ['Easter', {t:'easter', off:0, b:0, a:0}, /easter/i],
+  ['Fourth of July', {t:'date', sm:7, sd:1, em:7, ed:7}, /america|usa|patriot|july|firework/i],
+  ['Thanksgiving', {t:'nth', m:11, nth:4, wd:4, b:0, a:0}, /thanksgiving|harvest|autumn/i],
+];
+function starterCal(){
+  const names = allScenes().map(x => x.n).filter(Boolean);
+  const find = re => names.find(n => re.test(n));
+  const def = find(/warm white/i) || find(/white/i) || names[0] || '';
+  return {v:1, def, ev:CAL_STARTER.map(([n, rule, re]) => ({n, p:find(re) || '', on:!!find(re), ...rule})).filter(e => e.on)};
+}
 const CAL_QUICK = [
   ["New Year's Eve", {t:'date', sm:12, sd:31, em:12, ed:31}, /new ?year|firework/i],
   ["Valentine's Day", {t:'date', sm:2, sd:14, em:2, ed:14}, /valentine/i],
@@ -948,14 +964,14 @@ async function loadCal(){
   const list = zones.filter(z => z.online);
   for (const z of list){
     try{ const c = await api(z, '/' + CAL_FILE, undefined, 5000); if (c && c.ev){
-      cal = c; calSaved = true; renderCal();
+      cal = c; calSaved = true; renderCal(); renderAuto(); syncAuto();
       // the file holds dates for ~6 years; quietly extend it when it gets within 2 years of running out
       const last = (c.ranges || []).reduce((m, r) => r.e > m ? r.e : m, '');
       if (last < `${new Date().getFullYear() + 2}`) $('#calSave').onclick();
       return;
     } }catch{}
   }
-  if (!cal){ cal = JSON.parse(JSON.stringify(CAL_DEFAULT)); calSaved = false; }
+  if (!cal){ cal = starterCal(); calSaved = false; }
   renderCal();
 }
 function sceneOptions(sel){
@@ -1039,7 +1055,148 @@ $('#calSave').onclick = async () => {
   const ok = res.filter(r => r.status === 'fulfilled').length;
   if (ok){ calSaved = true; renderCal(); }
   toast(ok === targets.length ? 'Calendar saved' : `Saved to ${ok} of ${targets.length} controllers`);
+  if (ok) syncAuto();
 };
+/* ---------- the calendar, run by the controllers ----------
+   Without Home Assistant, the calendar is turned into the controllers' own timers, so the lights follow
+   it with no phone or PC on. WLED has 8 clock timers plus a sunset timer:
+   - sunset timer: the everyday scene, every night, at sunset plus the chosen offset
+   - one clock timer: lights off at the chosen time
+   - the other 7: one per upcoming holiday (its dates), playing its scene. A clock timer has a fixed time,
+     so it's set a minute after the latest "sunset + offset" in its dates and takes over from the everyday
+     scene then. Spare timers split the longest holidays so that wait stays short. Where holidays overlap,
+     the shorter one fires later, so it wins, as in the calendar.
+   Each time the app opens it rechecks the timers, so holidays that move (Easter, Thanksgiving) roll on. */
+const AUTO_DEF = {on:false, sun:-30, off:0};
+const autoCfg = () => ({...AUTO_DEF, ...(cal && cal.auto || {})});
+const usesHa = () => zones.some(z => z.house && z.house.ha);
+const onOffset = () => usesHa() ? -30 : autoCfg().sun;
+const offMins = () => usesHa() ? 0 : autoCfg().off;
+const DAY = 864e5;
+const midnightOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const nDays = p => Math.round((p.e - p.s) / DAY) + 1;
+const overlaps = (a, b) => a.s <= b.e && b.s <= a.e;
+function presetIdByName(z, name){
+  const n = (name || '').trim().toLowerCase(); if (!n) return 0;
+  const k = Object.keys(z.presets || {}).find(k => +k > 0 && presetName(z, k).toLowerCase() === n);
+  return k ? +k : 0;
+}
+// an existing "off" scene: master off, or every segment off (how installers often make "Lights off")
+const isOffPreset = p => p && !p.playlist && (p.on === false || (Array.isArray(p.seg) && p.seg.some(g => g && g.on === false) && p.seg.every(g => !g || g.on !== true)));
+const offPresetId = z => +(Object.keys(z.presets || {}).find(k => +k > 0 && isOffPreset(z.presets[k])) || 0);
+// on-time (minutes after midnight, phone's clock) for each day of a piece: the latest, and the spread
+function pieceTimes(p, sun){
+  let hi = 0, lo = 1e9;
+  for (let d = p.s; d <= p.e; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)){
+    const t = new Date(+sunsetOn(d, haLoc.lat, haLoc.lon) + sun * 6e4), m = t.getHours() * 60 + t.getMinutes();
+    hi = Math.max(hi, m); lo = Math.min(lo, m);
+  }
+  return {...p, t:hi + 1, spread:hi - lo};
+}
+// holidays from today through the day before this date next year, split at New Year (WLED's dates don't wrap)
+function planHolidays(c, sun, budget, today = midnightOf(new Date())){
+  const Y = today.getFullYear(), last = new Date(Y + 1, today.getMonth(), today.getDate() - 1);
+  let out = [];
+  c.ev.filter(e => e.on && e.p).forEach(e => { for (const y of [Y - 1, Y, Y + 1]){
+    let [s, en] = occurrence(e, y); s = midnightOf(s); en = midnightOf(en);
+    if (en < today || s > last) continue;
+    if (s < today) s = today; if (en > last) en = last;
+    while (s.getFullYear() !== en.getFullYear()){ out.push({s, e:new Date(s.getFullYear(), 11, 31), p:e.p, n:e.n}); s = new Date(s.getFullYear() + 1, 0, 1); }
+    out.push({s, e:en, p:e.p, n:e.n});
+  }});
+  out = out.map(p => pieceTimes(p, sun)).sort((a, b) => a.s - b.s);
+  const dropped = out.slice(budget); out = out.slice(0, budget);
+  while (out.length < budget){ // a spare timer: halve the holiday with the longest wait
+    const big = out.filter(p => nDays(p) > 1).sort((a, b) => b.spread - a.spread)[0];
+    if (!big || big.spread < 4) break;
+    const half = Math.floor(nDays(big) / 2), mid = new Date(big.s.getFullYear(), big.s.getMonth(), big.s.getDate() + half);
+    out.splice(out.indexOf(big), 1,
+      pieceTimes({...big, e:new Date(mid.getFullYear(), mid.getMonth(), mid.getDate() - 1), whole:big.whole || nDays(big)}, sun),
+      pieceTimes({...big, s:mid, whole:big.whole || nDays(big)}, sun));
+  }
+  // overlapping holidays: the shorter one (by its whole length) fires after the longer one
+  const len = p => p.whole || nDays(p);
+  const byLen = [...out].sort((a, b) => len(b) - len(a));
+  byLen.forEach((p, i) => byLen.slice(0, i).forEach(q => { if (len(q) > len(p) && overlaps(p, q)) p.t = Math.max(p.t, q.t + 1); }));
+  return {pieces:out.sort((a, b) => a.s - b.s), dropped};
+}
+const md = d => ({mon:d.getMonth() + 1, day:d.getDate()});
+const ALLYEAR = () => ({start:{mon:1, day:1}, end:{mon:12, day:31}});
+function autoTimers(z, a, plan){
+  const miss = [];
+  const def = presetIdByName(z, cal.def); if (!def) miss.push(cal.def);
+  const off = offPresetId(z);
+  const ins = [{en:off ? 1 : 0, hour:Math.floor(a.off / 60), min:a.off % 60, macro:off, dow:127, ...ALLYEAR()}];
+  plan.pieces.forEach(p => {
+    const id = presetIdByName(z, p.p); if (!id){ miss.push(p.p); return; }
+    ins.push({en:1, hour:Math.floor(p.t / 60) % 24, min:p.t % 60, macro:id, dow:127, start:md(p.s), end:md(p.e)});
+  });
+  ins.push({en:0, hour:255, min:0, macro:0, dow:127, ...ALLYEAR()});
+  ins.push({en:def ? 1 : 0, hour:254, min:a.sun, macro:def, dow:127, ...ALLYEAR()});
+  return {ins, miss:[...new Set(miss)]};
+}
+const timerKey = list => JSON.stringify((list || []).map(t => [t.en ? 1 : 0, t.hour, t.min, t.macro, t.dow, t.start && t.start.mon, t.start && t.start.day, t.end && t.end.mon, t.end && t.end.day]));
+// a preset that just turns the lights off, for the off timer. Saving one also applies it, so put the
+// lights back on afterwards if they were on (a blink of a second, once).
+async function ensureOffPreset(z){
+  let id = offPresetId(z); if (id) return id;
+  for (id = 250; id > 0 && z.presets && z.presets[id]; id--);
+  const wasOn = isLit(z.state);
+  await api(z, '/json/state', {psave:id, n:'Lights off', o:true, on:false}, 6000);
+  if (wasOn) await api(z, '/json/state', {on:true}, 4000);
+  z.presets = {...(z.presets || {}), [id]:{n:'Lights off', on:false}};
+  return id;
+}
+let autoBusy = false, autoNote = '';
+async function syncAuto(){
+  if (!cal || usesHa() || autoBusy) return renderAuto();
+  const a = autoCfg(), targets = zones.filter(z => z.online);
+  if (!targets.length) return renderAuto();
+  if (a.on && haLoc.src === 'guess'){ autoNote = 'Tap "Use my location" above so the lights know when sunset is.'; return renderAuto(); }
+  autoBusy = true; const notes = [];
+  const plan = a.on ? planHolidays(cal, a.sun, 7) : null;
+  for (const z of targets){
+    try{
+      const cfg = await api(z, '/cfg.json', undefined, 6000), ntp = cfg.if && cfg.if.ntp || {};
+      const cur = cfg.timers && cfg.timers.ins || [];
+      let ins;
+      if (a.on){
+        await ensureOffPreset(z).catch(() => {});
+        const r = autoTimers(z, a, plan); ins = r.ins;
+        if (r.miss.length) notes.push(`${z.name} doesn't have ${r.miss.map(m => `"${m}"`).join(', ')}, so ${r.miss.length > 1 ? 'those nights are' : 'that night is'} skipped there.`);
+      } else ins = cur.map(t => ({...t, en:0}));
+      const body = {};
+      if (timerKey(ins) !== timerKey(cur)) body.timers = {ins};
+      if (a.on && !(ntp.lt || ntp.ln)) body.if = {ntp:{lt:haLoc.lat, ln:haLoc.lon}};
+      if (Object.keys(body).length) await api(z, '/json/cfg', body, 8000);
+      // the controller's own clock runs the timers, so it needs the right time zone
+      const t = z.info && z.info.time && new Date(z.info.time.replace(', ', 'T'));
+      if (a.on && t && !isNaN(t) && Math.abs(t - Date.now()) > 20 * 6e4)
+        notes.push(`${z.name}'s clock says ${fmtTime(t)}. Set its time zone in WLED settings → Time & Macros, or the lights will come on at the wrong time.`);
+    }catch{ notes.push(`Couldn't update ${z.name}.`); }
+  }
+  if (plan && plan.dropped.length) notes.push(`Only 7 holidays fit on the lights at once, so ${plan.dropped.map(p => p.n).filter((n, i, l) => l.indexOf(n) === i).join(', ')} will be added as the year goes on. Open the app now and then so they get set.`);
+  autoNote = notes.join(' ');
+  autoBusy = false; renderAuto();
+}
+function renderAuto(){
+  const box = $('#autoBox'); if (!box) return;
+  box.hidden = usesHa() || !zones.length;
+  const a = autoCfg();
+  $('#autoOn').checked = a.on; $('#autoSun').value = a.sun; $('#autoOff').value = a.off;
+  $('#autoSun').disabled = $('#autoOff').disabled = !a.on;
+  $('#autoMsg').textContent = autoNote || (a.on ? 'Set on the lights themselves, so this phone can be off.' : '');
+  renderSchedNote(); renderHaSched();
+}
+function setAuto(patch){
+  if (!cal) return;
+  cal.auto = {...autoCfg(), ...patch}; autoNote = ''; renderAuto();
+  $('#calSave').onclick();
+}
+$('#autoOn').onchange = e => setAuto({on:e.target.checked});
+$('#autoSun').onchange = e => setAuto({sun:+e.target.value});
+$('#autoOff').onchange = e => setAuto({off:+e.target.value});
+
 // where the house is, for sunset times: the controller's own location setting, else the phone's
 // (rounded to about a mile, kept on the phone), else a rough guess from the time zone
 const tzGuess = () => ({lat:39, lon:-new Date(new Date().getFullYear(), 0, 1).getTimezoneOffset() / 4, src:'guess'});
@@ -1048,7 +1205,8 @@ function renderSchedNote(){
   const ha = zones.some(z => z.house && z.house.ha);
   $('#schedNote').textContent = ha
     ? 'Home Assistant turns the lights on 30 min before sunset with the scene from this calendar, and off at midnight. Lights only come on if Home Assistant is running.'
-    : 'The calendar picks a scene for every night of the year. To have the lights come on by themselves, add an on-time under Timers on the controllers below.';
+    : autoCfg().on ? 'Each night the lights come on with the scene from this calendar.'
+    : 'The calendar picks a scene for every night of the year. Switch on "Turn on by themselves" to have the lights follow it.';
   $('#timerSum').textContent = ha ? 'Backup timers on the controllers' : 'Timers on the controllers';
   $('#timerNote').textContent = ha
     ? 'These run on the controller itself, even if Home Assistant is down. The old 6 PM on-times are switched off so they don\'t fight Home Assistant; switch them back on if the mini PC will be off for a while.'
@@ -1060,6 +1218,7 @@ $('#locBtn').onclick = () => {
   navigator.geolocation.getCurrentPosition(p => {
     haLoc = {lat:+p.coords.latitude.toFixed(2), lon:+p.coords.longitude.toFixed(2), src:'phone'};
     LS.set('loc', haLoc); renderHaSched(); renderSchedNote(); toast('Sunset times set for your area');
+    if (autoCfg().on) syncAuto();
   }, () => toast('Couldn\'t get your location'), {timeout:15000, maximumAge:864e5});
 };
 // NOAA solar calculator (the full spreadsheet method, accurate to well under a minute), so it agrees with Home Assistant
@@ -1084,12 +1243,13 @@ function sunsetOn(day, lat, lon){
   return t;
 }
 const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const offText = () => fmtTime(new Date(2000, 0, 1, Math.floor(offMins() / 60), offMins() % 60));
 function renderHaSched(){
-  const now = new Date();
-  let day = now, on = new Date(sunsetOn(day, haLoc.lat, haLoc.lon) - 30*6e4);
+  const now = new Date(), sh = onOffset() * 6e4;
+  let day = now, on = new Date(+sunsetOn(day, haLoc.lat, haLoc.lon) + sh);
   const label = now < on ? 'Tonight' : 'Tomorrow';
-  if (label === 'Tomorrow'){ day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); on = new Date(sunsetOn(day, haLoc.lat, haLoc.lon) - 30*6e4); }
-  $('#haTonight').textContent = `${label}: ${themeFor(day)} at ${fmtTime(on)} · off at 12:00 AM`;
+  if (label === 'Tomorrow'){ day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); on = new Date(+sunsetOn(day, haLoc.lat, haLoc.lon) + sh); }
+  $('#haTonight').textContent = usesHa() || autoCfg().on ? `${label}: ${themeFor(day)} at ${fmtTime(on)} · off at ${offText()}` : `${label}'s scene: ${themeFor(day)}`;
   // widget: tonight's on time (or "since"), midnight off, and the scene the calendar picks
   const todayOn = new Date(sunsetOn(now, haLoc.lat, haLoc.lon) - 30*6e4), running = now >= todayOn;
   const mins = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 6e4);
@@ -1105,7 +1265,7 @@ async function loadHaLoc(){
   renderHaSched(); renderSchedNote();
 }
 async function renderTimers(){
-  renderHaSched(); renderSchedNote(); loadHaLoc(); if (calSaved) loadCal(); else renderCal();
+  renderHaSched(); renderSchedNote(); renderAuto(); loadHaLoc(); if (calSaved) loadCal(); else renderCal();
   $('#tzone').innerHTML = zones.map((z, i) => `<option value="${i}" ${i===tZone?'selected':''}>${esc(z.name)}</option>`).join('');
   const z = zones[tZone];
   $('#timers').innerHTML = '<p class="mute">Loading…</p>';
@@ -1113,9 +1273,11 @@ async function renderTimers(){
   try{
     const cfg = await api(z, '/cfg.json', undefined, 6000);
     const ins = (cfg.timers && cfg.timers.ins || []).map(t => ({...t}));
-    clockT = ins.filter(t => t.hour !== 255);
-    const sun = ins.filter(t => t.hour === 255);
-    sunrise = sun[0] || blankSun(); sunset = sun[1] || blankSun();
+    clockT = ins.filter(t => t.hour < 254);
+    const sun = ins.filter(t => t.hour >= 254);
+    sunrise = sun.find(t => t.hour === 255) || blankSun();
+    sunset = sun.find(t => t.hour === 254) || sun.filter(t => t.hour === 255)[1] || {...blankSun(), hour:254};
+    sunset.hour = 254;
     const ntp = cfg.if && cfg.if.ntp || {}; tLoc = !!(ntp.lt || ntp.ln);
   }catch{ $('#timers').innerHTML = '<p class="mute">Couldn\'t load schedules.</p>'; return; }
   drawTimers();
@@ -1155,6 +1317,7 @@ function drawTimers(){
   clockT.forEach((t, i) => box.appendChild(timerCard(t, 'clock', () => { clockT.splice(i, 1); drawTimers(); })));
   box.appendChild(timerCard(sunset, 'sunset'));
   box.appendChild(timerCard(sunrise, 'sunrise'));
+  if (!usesHa() && autoCfg().on) box.insertAdjacentHTML('afterbegin', '<p class="mute">The calendar sets these timers. Changes you make here are replaced the next time the calendar is saved.</p>');
   if (!tLoc) box.insertAdjacentHTML('beforeend', '<p class="mute">⚠ This controller has no location set, so sunset/sunrise times won\'t run. Set it in Setup → WLED settings → Time & Macros.</p>');
   $('#addTimer').disabled = clockT.length >= 8;
 }
