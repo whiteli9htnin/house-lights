@@ -150,6 +150,24 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 /* scenes */
 .search{width:100%;margin-bottom:10px;border-radius:14px;padding:11px 14px}
 .grid{display:flex;flex-direction:column;gap:6px}
+.fgrid{margin-top:12px}
+.fgrid[hidden],.fhead[hidden],.fhint[hidden]{display:none}
+.fgrid .qtile{min-height:96px}
+.fgrid .qtile .ct{color:var(--mute);font-size:12px}
+.fgrid .qtile.cur small:after{content:" · playing";color:var(--acc)}
+.fhead{display:flex;align-items:center;gap:10px;margin:12px 0 10px}
+.fhead b{display:block;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.fhead small{display:block;font-size:12px}
+.fhint{font-size:12px;text-align:center;margin:14px 0 0}
+.scene{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.scene.holding{transform:scale(.97);border-color:rgba(242,196,109,.5)}
+.sheetbg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:0 10px calc(env(safe-area-inset-bottom) + 10px);animation:fadein .2s}
+.sheetbg[hidden]{display:none}
+.sheet{width:100%;max-width:480px;border-radius:26px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:75vh;animation:sheetup .32s var(--ease)}
+.sheetlist{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:auto}
+.sheetlist button.act{border-color:rgba(242,196,109,.55);color:var(--acc)}
+@keyframes sheetup{from{transform:translateY(30px);opacity:0}}
+@keyframes fadein{from{opacity:0}}
 .scene{display:flex;align-items:center;gap:10px;text-align:left;padding:13px 10px 13px 16px;border-radius:16px;background:rgba(255,255,255,.04);content-visibility:auto;contain-intrinsic-size:auto 50px}
 .scene .nm{font-size:15px;font-weight:500;flex:1}
 .scene .sw{display:flex;gap:4px}
@@ -287,9 +305,10 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 <section class="page" id="p-scenes">
   <h1>Scenes</h1>
   <input id="search" class="search" placeholder="Search scenes">
-  <div class="chips" id="cats"></div>
-  <div style="height:10px"></div>
+  <div class="fhead" id="fhead" hidden><button class="iconbtn" id="fback" aria-label="All folders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><div class="grow"><b id="fname"></b><small class="mute" id="fcount"></small></div></div>
+  <div class="qgrid fgrid" id="folders"></div>
   <div class="grid" id="scenes"></div>
+  <p class="mute fhint" id="fhint">Tap ☆ to add a scene to Favorites. Press and hold a scene to move it to another folder.</p>
 </section>
 
 <!-- COLOR -->
@@ -406,6 +425,7 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <button data-p="sched"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/></svg>Calendar</button>
 </nav>
 <div class="toast glass" id="toast"></div>
+<div class="sheetbg" id="moveSheet" hidden><div class="sheet glass"><b id="moveTitle"></b><div class="sheetlist" id="moveList"></div><button id="moveCancel">Cancel</button></div></div>
 
 
 <script>
@@ -460,9 +480,9 @@ async function api(z, path, body, timeout = 4000){
   if (mustRelay && REMOTE) z.remote = true;
   try{ return await api1(z, path, body, z.remote ? Math.max(timeout, 8000) : timeout); }
   catch(e){
-    // Off home Wi-Fi, another network may have its own device at this address that answers with
-    // an error or a web page, so any failure of a direct request is a reason to try the relay.
-    if (!REMOTE || mustRelay || (z.remote && !e.net)) throw e;
+    // Unreachable, or something that isn't a controller answered (a web page instead of JSON):
+    // try the other way. A controller's own error reply (like 501 for /json/live) is not a reason.
+    if (!REMOTE || mustRelay || !(e.net || e instanceof SyntaxError)) throw e;
     z.remote = !z.remote; z.directT = Date.now();  // try the other way once
     if (z.ws){ try{ z.ws.close(); }catch{} z.ws = null; }
     return await api1(z, path, body, z.remote ? Math.max(timeout, 8000) : timeout);
@@ -507,17 +527,21 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 
 /* ---------- loading ---------- */
 let effects = [], palettes = [];
-async function loadZone(z){
+async function loadZone(z, retry = true){
   try{
     const all = await api(z, '/json');
     // a different device at this address (on someone else's network) is not our controller
-    if (!z.remote && REMOTE && !(all.info && all.info.ver && (!z.mac || all.info.mac === z.mac))){ z.remote = true; return loadZone(z); }
+    if (!z.remote && REMOTE && !(all.info && all.info.ver && (!z.mac || all.info.mac === z.mac))){ z.remote = true; if (retry) return loadZone(z, false); z.online = false; return; }
     z.state = all.state; z.info = all.info; z.online = true;
     if (!z.mac && all.info.mac){ z.mac = all.info.mac; saveZones(); }
     pairRemote(z);
     if (!effects.length){ effects = all.effects; palettes = all.palettes; }
     try{ z.presets = await api(z, '/presets.json', undefined, 6000); }catch{ z.presets = {}; }
-  }catch(e){ z.online = false; }
+  }catch(e){
+    // off home Wi-Fi, another network's device at this address may answer with an error page
+    if (!z.remote && REMOTE && !mustRelay){ z.remote = true; if (retry) return loadZone(z, false); }
+    z.online = false;
+  }
 }
 async function loadAll(){
   $('#status').innerHTML = '<b>Connecting…</b>&nbsp;';
@@ -609,19 +633,26 @@ function renderStatus(){
 }
 
 /* ---------- scenes (WLED presets) ---------- */
-const CATS = [
-  ['★', 'Favorites', null],
-  ['All', 'All', /./],
-  ['Mine', 'My patterns', null],
-  ['Whites', 'Whites', /white|reset|flat|soft|warm|neutral|nuetral|bright/i],
-  ['Accent', 'Accent', /accent|ambient|dim/i],
-  ['Christmas', 'Christmas', /christmas|frost|xmas/i],
-  ['Halloween', 'Halloween', /halloween/i],
-  ['Holidays', 'Holidays', /valentine|easter|st\.? ?pat|leprechaun|clover|thanksgiving|america|mardi|firework/i],
-  ['Sports', 'Sports', /byu|lsu|cowboys|broncos|kc|giants|eagles|buffalo|royal/i],
+// Folders. A scene goes in the first folder whose pattern matches its name (MATCH order), unless
+// it was moved by hand (press and hold a scene). Hand moves are kept on this phone.
+const FOLDERS = [ // display order
+  ['Whites & basics', '#fff4e0'], ['Accent', '#ffcf8a'], ['Christmas', '#e23b3b'], ['Halloween', '#ff7a1a'],
+  ['Thanksgiving', '#c8752a'], ["Valentine's", '#ff5c8a'], ["St. Patrick's", '#2fbf5b'], ['Easter', '#b99cff'],
+  ['4th of July', '#4a7dff'], ['Mardi Gras', '#9b4dff'], ['Sports', '#3aa0ff'], ['Colors & more', '#7fd6ff'],
 ];
-let cat = LS.get('cat', 'All');
+const MATCH = [
+  ['Christmas', /christmas|frost|xmas/i], ['Halloween', /halloween/i], ['Thanksgiving', /thanksgiving/i],
+  ["Valentine's", /valentine/i], ["St. Patrick's", /st\.? ?pat|leprechaun|clover/i], ['Easter', /easter/i],
+  ['4th of July', /america|firework/i], ['Mardi Gras', /mardi/i],
+  ['Sports', /byu|lsu|cowboys|broncos|\bkc\b|giants|eagles|buffalo|royal/i],
+  ['Accent', /accent|ambient|dim|flowing|chasing|breath|lightning/i],
+  ['Whites & basics', /white|reset|flat|lights off/i],
+];
+const SEASON = {1:"Valentine's", 2:"St. Patrick's", 3:'Easter', 6:'4th of July', 9:'Halloween', 10:'Thanksgiving', 11:'Christmas'}; // by month index
 let favs = LS.get('favs', []);
+let folderOf = LS.get('sceneFolders', {});   // scene id -> folder name, for scenes moved by hand
+let myFolders = LS.get('myFolders', []);     // folders made by hand
+let openFolder = LS.get('openFolder', '');   // '' shows the folder list
 function presetName(z, id){ const p = z && z.presets && z.presets[id]; return p && p.n ? p.n.trim() : ''; }
 function allScenes(){
   // union of presets across zones (by id)
@@ -642,34 +673,106 @@ function sceneColors(p){
   }));
   return cols.slice(0, 4);
 }
+function autoFolder(s){
+  if (myPats.some(p => p.id === s.id)) return 'My patterns';
+  const m = MATCH.find(([, re]) => re.test(s.n)); return m ? m[0] : 'Colors & more';
+}
+const folderFor = s => folderOf[s.id] || autoFolder(s);
+function folderNames(){
+  const season = SEASON[new Date().getMonth()];
+  const base = FOLDERS.map(f => f[0]);
+  if (season){ base.splice(base.indexOf(season), 1); base.splice(0, 0, season); }  // this season's folder first
+  return ['Favorites', ...myFolders, 'My patterns', ...base];
+}
+function folderScenes(name, scenes = allScenes()){
+  return name === 'Favorites' ? scenes.filter(s => favs.includes(s.id)) : scenes.filter(s => folderFor(s) === name);
+}
+function sceneButton(s){
+  const b = document.createElement('button'); b.className = 'scene'; b.dataset.id = s.id;
+  const sw = s.p.playlist ? '<span class="mute">playlist</span>' : sceneColors(s.p).map(c => `<i style="background:${c}"></i>`).join('');
+  b.innerHTML = `<span class="nm">${esc(s.n)}</span><span class="sw">${sw}</span>`;
+  const star = document.createElement('button'); star.className = 'star' + (favs.includes(s.id) ? ' on' : ''); star.textContent = favs.includes(s.id) ? '★' : '☆';
+  star.setAttribute('aria-label', favs.includes(s.id) ? 'Remove from favorites' : 'Add to favorites');
+  star.onclick = e => { e.stopPropagation(); favs = favs.includes(s.id) ? favs.filter(x => x !== s.id) : [...favs, s.id]; LS.set('favs', favs); renderScenes(); };
+  b.appendChild(star);
+  // press and hold to move it to another folder
+  let timer, held = false;
+  b.addEventListener('pointerdown', e => { if (e.target === star) return; held = false; b.classList.add('holding');
+    timer = setTimeout(() => { held = true; b.classList.remove('holding'); navigator.vibrate && navigator.vibrate(15); openMove(s); }, 500); });
+  const cancel = () => { clearTimeout(timer); b.classList.remove('holding'); };
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, cancel));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.onclick = async () => {
+    if (held){ held = false; return; }
+    await send(z => z.presets && z.presets[s.id] ? {ps:s.id} : {});
+    toast(s.n);
+    setTimeout(refreshStates, 600);
+  };
+  return b;
+}
 function renderScenes(){
-  $('#cats').innerHTML = '';
-  CATS.forEach(([key, label]) => {
-    const b = document.createElement('button'); b.className = 'chip' + (cat === key ? ' act' : ''); b.textContent = label;
-    b.onclick = () => { cat = key; LS.set('cat', cat); renderScenes(); };
-    $('#cats').appendChild(b);
-  });
-  const q = $('#search').value.trim().toLowerCase();
-  const re = (CATS.find(c => c[0] === cat) || CATS[1])[2];
-  const list = allScenes().filter(s =>
-    (q ? s.n.toLowerCase().includes(q) : cat === '★' ? favs.includes(s.id) : cat === 'Mine' ? myPats.some(p => p.id === s.id) : re.test(s.n)));
-  $('#scenes').innerHTML = list.length ? '' : `<p class="mute">${cat==='★' && !q ? 'Tap ☆ on any scene to add it here.' : cat === 'Mine' && !q ? 'Make one in the Design tab.' : 'No scenes found.'}</p>`;
-  list.forEach(s => {
-    const b = document.createElement('button'); b.className = 'scene'; b.dataset.id = s.id;
-    const sw = s.p.playlist ? '<span class="mute">playlist</span>' : sceneColors(s.p).map(c => `<i style="background:${c}"></i>`).join('');
-    b.innerHTML = `<span class="nm">${esc(s.n)}</span><span class="sw">${sw}</span>`;
-    const star = document.createElement('button'); star.className = 'star' + (favs.includes(s.id) ? ' on' : ''); star.textContent = favs.includes(s.id) ? '★' : '☆';
-    star.onclick = e => { e.stopPropagation(); favs = favs.includes(s.id) ? favs.filter(x => x !== s.id) : [...favs, s.id]; LS.set('favs', favs); renderScenes(); };
-    b.appendChild(star);
-    b.onclick = async () => {
-      await send(z => z.presets && z.presets[s.id] ? {ps:s.id} : {});
-      toast(s.n);
-      setTimeout(refreshStates, 600);
-    };
-    $('#scenes').appendChild(b);
-  });
+  const q = $('#search').value.trim().toLowerCase(), scenes = allScenes();
+  const names = folderNames();
+  if (openFolder && !names.includes(openFolder)) openFolder = '';
+  const inFolder = !q && openFolder;
+  $('#fhead').hidden = !inFolder; $('#folders').hidden = !!(q || openFolder); $('#fhint').hidden = !inFolder;
+  $('#folders').innerHTML = ''; $('#scenes').innerHTML = '';
+  if (q){
+    const list = scenes.filter(s => s.n.toLowerCase().includes(q));
+    if (!list.length) $('#scenes').innerHTML = '<p class="mute">No scenes found.</p>';
+    list.forEach(s => $('#scenes').appendChild(sceneButton(s)));
+  } else if (inFolder){
+    const list = folderScenes(openFolder, scenes);
+    $('#fname').textContent = openFolder; $('#fcount').textContent = `${list.length} scene${list.length === 1 ? '' : 's'}`;
+    if (!list.length) $('#scenes').innerHTML = `<p class="mute">${openFolder === 'Favorites' ? 'Tap ☆ on any scene to add it here.' : 'No scenes here yet.'}</p>`;
+    list.forEach(s => $('#scenes').appendChild(sceneButton(s)));
+  } else {
+    const z = primary(), ps = z && z.state && isLit(z.state) ? z.state.ps : -1;
+    names.forEach(n => {
+      const list = folderScenes(n, scenes);
+      if (!list.length) return;
+      const t = document.createElement('button'); t.className = 'qtile' + (list.some(s => s.id === ps) ? ' cur' : '');
+      const col = (FOLDERS.find(f => f[0] === n) || [, n === 'Favorites' ? '#f2c46d' : '#c9d1dc'])[1];
+      const sw = list.flatMap(s => sceneColors(s.p)).filter((c, i, a) => a.indexOf(c) === i).slice(0, 5);
+      t.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="color:${col}"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"/></svg>`
+        + `<b>${esc(n)}</b><small>${list.length} scene${list.length === 1 ? '' : 's'}</small>`
+        + `<span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
+      t.onclick = () => { openFolder = n; LS.set('openFolder', n); renderScenes(); window.scrollTo({top:0}); };
+      $('#folders').appendChild(t);
+    });
+  }
   markCurrentScene(); renderQuick();
 }
+$('#fback').onclick = () => { openFolder = ''; LS.set('openFolder', ''); renderScenes(); };
+// "Move to folder" sheet
+let moving = null;
+function openMove(s){
+  moving = s; const cur = folderFor(s);
+  $('#moveTitle').textContent = `Move “${s.n}” to`;
+  const names = folderNames().filter(n => n !== 'Favorites' && (n !== 'My patterns' || autoFolder(s) === 'My patterns'));
+  $('#moveList').innerHTML = '';
+  [...names, '+ New folder'].forEach(n => {
+    const b = document.createElement('button'); b.textContent = n; if (n === cur) b.className = 'act';
+    b.onclick = () => {
+      let to = n;
+      if (n === '+ New folder'){ to = (prompt('Folder name') || '').trim(); if (!to) return; if (to === 'Favorites') return toast('Pick another name'); }
+      moveScene(s, to);
+    };
+    $('#moveList').appendChild(b);
+  });
+  $('#moveSheet').hidden = false;
+}
+function moveScene(s, to){
+  if (to === autoFolder(s)) delete folderOf[s.id]; else folderOf[s.id] = to;
+  if (!folderNames().includes(to)) myFolders.push(to);
+  // forget hand-made folders that are now empty
+  myFolders = myFolders.filter(f => allScenes().some(x => folderFor(x) === f));
+  LS.set('sceneFolders', folderOf); LS.set('myFolders', myFolders);
+  closeMove(); renderScenes(); toast(`Moved to ${to}`);
+}
+function closeMove(){ $('#moveSheet').hidden = true; moving = null; }
+$('#moveCancel').onclick = closeMove;
+$('#moveSheet').onclick = e => { if (e.target.id === 'moveSheet') closeMove(); };
 function markCurrentScene(){
   const z = primary(); const ps = z && z.state && z.state.ps;
   document.querySelectorAll('.scene, .qtile[data-id]').forEach(b => b.classList.toggle('cur', b.dataset.id !== '' && +b.dataset.id === ps && isLit(z.state)));
