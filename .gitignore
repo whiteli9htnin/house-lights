@@ -5,3 +5,6 @@ android/assets/index.html
 *.keystore
 *.keystore.pass
 .claude/
+relay/relay.key
+relay/remote.json
+relay/*.log

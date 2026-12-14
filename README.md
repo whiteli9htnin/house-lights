@@ -9,3 +9,15 @@ A phone app and web page for the WLED permanent lights on the house (Front of Ho
 Design follows the "Liquid Glass Dark" style guide.
 
 The signing key is not in this repo. It stays on the build PC (`~/android-tools`); without it, updates can't be installed over the existing app.
+
+## Away from home
+
+`relay/relay.py` runs on the home PC (Windows task "House Lights relay", from a copy in
+`%USERPROFILE%\HouseLightsRelay`). Tailscale Funnel publishes it at `https://<pc>.ts.net/lights`:
+
+    tailscale funnel --bg --set-path /lights http://127.0.0.1:8734
+
+It only forwards the app's own controller paths, and every request needs the secret key in
+`relay.key` (created on first run, never committed). The relay address and key go in
+`remote.json` on each controller; the app reads that file while on home Wi-Fi, then switches
+to the relay by itself whenever the controllers can't be reached directly.
