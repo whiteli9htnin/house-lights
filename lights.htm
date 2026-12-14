@@ -165,6 +165,13 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .sheetbg[hidden]{display:none}
 .sheet{width:100%;max-width:480px;border-radius:26px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:75vh;animation:sheetup .32s var(--ease)}
 .sheetlist{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:auto}
+.findlist{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0}
+.found{display:flex;gap:12px;align-items:center;padding:10px 12px}
+.found input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none;margin:0}
+.found input[type=text]{width:100%;padding:7px 10px}
+.welcome{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+body.nolights .heroarea,body.nolights #p-home>:not(#welcome):not(#updCard){display:none}
+.welcome[hidden],#awayBox[hidden],.link[hidden]{display:none}
 .sheetlist button.act{border-color:rgba(242,196,109,.55);color:var(--acc)}
 @keyframes sheetup{from{transform:translateY(30px);opacity:0}}
 @keyframes fadein{from{opacity:0}}
@@ -285,6 +292,7 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
 
 <!-- HOME -->
 <section class="page act" id="p-home">
+  <div class="card welcome" id="welcome" hidden><b style="font-size:17px">Let's find your lights</b><div class="mute">Make sure this phone is on the same Wi-Fi as your lights. The app looks for WLED controllers and lists what it finds.</div><button class="primary" id="welcomeGo">Find my lights</button></div>
   <div class="card upd" id="updCard" hidden><div class="grow"><b>Update available</b><div class="mute" id="updTxt"></div></div><button class="primary" id="updGo">Update</button></div>
   <h2>Quick scenes</h2>
   <div class="qgrid" id="quick"></div>
@@ -372,7 +380,8 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <h1>Calendar</h1>
   <div class="card glass" id="haSched">
     <div id="haTonight" style="font-size:16px;font-weight:600;margin-bottom:6px">…</div>
-    <p class="mute" style="margin:0">Home Assistant turns both zones on 30 min before sunset with the scene from this calendar, and off at midnight. Lights only come on if Home Assistant is running.</p>
+    <p class="mute" style="margin:0" id="schedNote"></p>
+    <button class="link" id="locBtn" hidden style="margin-top:8px;padding:0">Use my location for exact sunset times</button>
   </div>
   <h2>Everyday</h2>
   <div class="card">
@@ -386,8 +395,8 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <h2>Coming up</h2>
   <div class="card" id="calNext" style="display:grid;grid-template-columns:auto 1fr;gap:8px 14px"></div>
   <details style="margin-top:16px">
-    <summary class="mute">Backup timers on the controllers</summary>
-    <p class="mute" style="margin:6px 4px 10px">These run on the controller itself, even if Home Assistant is down. The old 6 PM on-times are switched off so they don't fight Home Assistant; switch them back on if the mini PC will be off for a while.</p>
+    <summary class="mute" id="timerSum">Timers on the controllers</summary>
+    <p class="mute" style="margin:6px 4px 10px" id="timerNote">These run on the controller itself, even when this phone is off.</p>
     <div class="row" style="margin-bottom:10px"><span class="mute">Zone</span><select id="tzone" class="grow"></select></div>
     <div id="timers"></div>
     <div class="row" style="margin-top:10px"><button id="addTimer">Add time</button><button class="primary grow" id="saveTimers">Save</button></div>
@@ -400,15 +409,19 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <div class="sub"><button class="iconbtn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><h1>Setup</h1></div>
   <h2>Zones</h2>
   <div id="zoneEdit"></div>
-  <div class="row" style="margin-top:8px"><input id="newIp" class="grow" placeholder="192.168.1.50"><button id="addZone">Add</button></div>
+  <div class="row" style="margin-top:8px"><button class="primary grow" id="findBtn">Find lights on my Wi-Fi</button></div>
+  <p class="mute" style="margin:12px 4px 6px">Or add one by its address</p>
+  <div class="row"><input id="newIp" class="grow" placeholder="192.168.1.50" inputmode="decimal"><button id="addZone">Add</button></div>
   <div id="apkBox" style="display:none">
     <h2>Android app</h2>
-    <div class="card"><a href="http://192.168.1.235/HouseLights.apk" download="HouseLights.apk"><button class="primary" style="width:100%">Download Android app</button></a>
+    <div class="card"><a id="apkLink" href="/HouseLights.apk" download="HouseLights.apk"><button class="primary" style="width:100%">Download Android app</button></a>
     <p class="mute" style="margin:8px 0 0">After it downloads, open it and allow installing from your browser when Android asks.</p></div>
   </div>
+  <div id="awayBox" hidden>
   <h2>Away from home</h2>
   <div class="card row"><span class="dot" id="remDot"></span><div class="grow"><b id="remTitle">Not set up yet</b><div class="mute" id="remMsg">Open the app once on home Wi-Fi, or paste a setup code below.</div></div></div>
   <div class="row" id="remPair" style="margin-top:8px"><input id="remCode" class="grow" placeholder="Paste setup code" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="remGo">Connect</button></div>
+  </div>
   <div id="appVer" style="display:none">
     <h2>App version</h2>
     <div class="card row"><div class="grow"><b id="verNow"></b><div class="mute" id="verMsg">Updates come from GitHub automatically.</div></div><button id="verCheck">Check now</button></div>
@@ -425,6 +438,7 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <button data-p="sched"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M4 11h16"/></svg>Calendar</button>
 </nav>
 <div class="toast glass" id="toast"></div>
+<div class="sheetbg" id="findSheet" hidden><div class="sheet glass"><b id="findTitle" style="font-size:17px">Looking for lights…</b><div class="mute" id="findMsg"></div><div class="findlist" id="findList"></div><div class="row"><button class="grow" id="findCancel">Cancel</button><button class="primary grow" id="findAdd" disabled>Add</button></div></div></div>
 <div class="sheetbg" id="moveSheet" hidden><div class="sheet glass"><b id="moveTitle"></b><div class="sheetlist" id="moveList"></div><button id="moveCancel">Cancel</button></div></div>
 
 
@@ -438,15 +452,9 @@ const LS = {
 };
 
 /* ---------- zones (controllers) ---------- */
-const DEFAULT_ZONES = [
-  {ip:'192.168.1.235', name:'Front of House', sel:true},
-  {ip:'192.168.1.120', name:'Back Patio', sel:true},
-];
-let zones = LS.get('zones', null) || DEFAULT_ZONES;
-zones.forEach(z => {
-  if (z.ip === '192.168.1.120' && z.name === 'Zone 2') z.name = 'Back Patio';
-  if (z.ip === '192.168.1.235' && z.name === 'Zone 1') z.name = 'Front of House';
-});
+// Nothing about any one house is built in: zones are found on the Wi-Fi (see "finding lights") and
+// each controller keeps its own name and house drawing in /house.json, so they survive a reinstall.
+let zones = LS.get('zones', null) || [];
 // When the page is served from a controller, make sure that controller is listed.
 if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && !zones.some(z => z.ip === location.hostname))
   zones.unshift({ip:location.hostname, name:'This controller', sel:true});
@@ -535,6 +543,7 @@ async function loadZone(z, retry = true){
     z.state = all.state; z.info = all.info; z.online = true;
     if (!z.mac && all.info.mac){ z.mac = all.info.mac; saveZones(); }
     pairRemote(z);
+    loadHouse(z);
     if (!effects.length){ effects = all.effects; palettes = all.palettes; }
     try{ z.presets = await api(z, '/presets.json', undefined, 6000); }catch{ z.presets = {}; }
   }catch(e){
@@ -543,7 +552,24 @@ async function loadZone(z, retry = true){
     z.online = false;
   }
 }
+/* /house.json on each controller: {v:1, name, shape:{runs, body, holes, label}, ha}. "shape" is the house
+   drawing for this zone (points from 0 to 1); "ha" means Home Assistant runs the calendar. */
+async function loadHouse(z){
+  try{
+    const h = await api(z, '/house.json', undefined, 5000);
+    if (!h || typeof h !== 'object') return;
+    z.house = h;
+    if (h.name && (!z.name || z.name === z.ip || /^Zone \d+$/.test(z.name))){ z.name = h.name; saveZones(); }
+    renderZones(); renderPvDots(); renderSchedNote();
+  }catch{ z.house = z.house || null; }
+}
+// keep the zone's name on the controller too, so another phone (or a reinstall) gets the same name
+async function saveHouse(z, patch){
+  const h = {v:1, ...(z.house || {}), ...patch};
+  try{ await uploadFile(z, 'house.json', JSON.stringify(h)); z.house = h; }catch{}
+}
 async function loadAll(){
+  if (!zones.length){ renderAll(); return; }
   $('#status').innerHTML = '<b>Connecting…</b>&nbsp;';
   await Promise.all(zones.map(loadZone));
   renderAll();
@@ -614,6 +640,8 @@ function renderStatus(){
   const lit = active().some(a => isLit(a.state));
   $('#power').classList.toggle('lit', lit);
   $('#hello').textContent = greeting();
+  $('#welcome').hidden = zones.length > 0; document.body.classList.toggle('nolights', !zones.length && !WIDGET);
+  if (!zones.length){ $('#status').textContent = 'No lights set up yet'; updateAmbient(); return; }
   if (!s){ $('#status').textContent = zones.some(z => z.online) ? 'No zones selected' : (REMOTE ? 'Can\'t reach lights. Is the home PC on?' : 'Can\'t reach lights. To use them away from home, see Setup'); updateAmbient(); return; }
   const name = presetName(z, s.ps);
   $('#status').textContent = (lit ? `On · ${name || 'Custom'}` : 'Off') + (anyRemote() ? ' · away from home' : '');
@@ -917,7 +945,7 @@ function whenText(e){
   return base + (e.b ? `, from ${e.b} day${e.b>1?'s':''} before` : '') + (e.a ? `, through ${e.a} day${e.a>1?'s':''} after` : '');
 }
 async function loadCal(){
-  const list = [zones.find(z => z.ip === '192.168.1.235'), ...zones].filter(z => z && z.online);
+  const list = zones.filter(z => z.online);
   for (const z of list){
     try{ const c = await api(z, '/' + CAL_FILE, undefined, 5000); if (c && c.ev){
       cal = c; calSaved = true; renderCal();
@@ -1012,7 +1040,28 @@ $('#calSave').onclick = async () => {
   if (ok){ calSaved = true; renderCal(); }
   toast(ok === targets.length ? 'Calendar saved' : `Saved to ${ok} of ${targets.length} controllers`);
 };
-let haLoc = {lat:40.76, lon:-111.89}; // Salt Lake area; replaced by the Front controller's location if set
+// where the house is, for sunset times: the controller's own location setting, else the phone's
+// (rounded to about a mile, kept on the phone), else a rough guess from the time zone
+const tzGuess = () => ({lat:39, lon:-new Date(new Date().getFullYear(), 0, 1).getTimezoneOffset() / 4, src:'guess'});
+let haLoc = LS.get('loc', null) || tzGuess();
+function renderSchedNote(){
+  const ha = zones.some(z => z.house && z.house.ha);
+  $('#schedNote').textContent = ha
+    ? 'Home Assistant turns the lights on 30 min before sunset with the scene from this calendar, and off at midnight. Lights only come on if Home Assistant is running.'
+    : 'The calendar picks a scene for every night of the year. To have the lights come on by themselves, add an on-time under Timers on the controllers below.';
+  $('#timerSum').textContent = ha ? 'Backup timers on the controllers' : 'Timers on the controllers';
+  $('#timerNote').textContent = ha
+    ? 'These run on the controller itself, even if Home Assistant is down. The old 6 PM on-times are switched off so they don\'t fight Home Assistant; switch them back on if the mini PC will be off for a while.'
+    : 'These run on the controller itself, even when this phone is off.';
+  $('#locBtn').hidden = haLoc.src !== 'guess';
+}
+$('#locBtn').onclick = () => {
+  if (!navigator.geolocation) return toast('Location isn\'t available here');
+  navigator.geolocation.getCurrentPosition(p => {
+    haLoc = {lat:+p.coords.latitude.toFixed(2), lon:+p.coords.longitude.toFixed(2), src:'phone'};
+    LS.set('loc', haLoc); renderHaSched(); renderSchedNote(); toast('Sunset times set for your area');
+  }, () => toast('Couldn\'t get your location'), {timeout:15000, maximumAge:864e5});
+};
 // NOAA solar calculator (the full spreadsheet method, accurate to well under a minute), so it agrees with Home Assistant
 function sunsetOn(day, lat, lon){
   const rad = Math.PI/180;
@@ -1050,13 +1099,13 @@ function renderHaSched(){
     `<div style="flex:1.4"><small>${running ? 'Tonight' : label}</small><b>${esc(themeFor(running ? now : day))}</b></div>`;
 }
 async function loadHaLoc(){
-  const z = zones.find(z => z.online && z.ip === '192.168.1.235') || zones.find(z => z.online);
-  if (!z) return;
-  try{ const c = await api(z, '/cfg.json', undefined, 6000), ntp = (c.if && c.if.ntp) || {}; if (ntp.lt || ntp.ln) haLoc = {lat:ntp.lt, lon:ntp.ln}; }catch{}
-  renderHaSched();
+  for (const z of zones.filter(z => z.online)){
+    try{ const c = await api(z, '/cfg.json', undefined, 6000), ntp = (c.if && c.if.ntp) || {}; if (ntp.lt || ntp.ln){ haLoc = {lat:ntp.lt, lon:ntp.ln, src:'lights'}; break; } }catch{}
+  }
+  renderHaSched(); renderSchedNote();
 }
 async function renderTimers(){
-  renderHaSched(); loadHaLoc(); if (calSaved) loadCal(); else renderCal();
+  renderHaSched(); renderSchedNote(); loadHaLoc(); if (calSaved) loadCal(); else renderCal();
   $('#tzone').innerHTML = zones.map((z, i) => `<option value="${i}" ${i===tZone?'selected':''}>${esc(z.name)}</option>`).join('');
   const z = zones[tZone];
   $('#timers').innerHTML = '<p class="mute">Loading…</p>';
@@ -1130,6 +1179,7 @@ $('#nlGo').onclick = () => { send({on:true, nl:{on:true, dur:+$('#nlDur').value,
 function renderRemote(){
   if (!$('#remTitle')) return;
   const away = anyRemote();
+  $('#awayBox').hidden = !REMOTE;
   $('#remDot').className = 'dot ' + (REMOTE ? 'ok' : '');
   $('#remPair').style.display = REMOTE ? 'none' : '';
   $('#remTitle').textContent = !REMOTE ? 'Not set up yet' : away ? 'Connected through your home PC' : 'Ready';
@@ -1159,7 +1209,7 @@ function renderSettings(){
     const el = document.createElement('div'); el.className = 'card row'; el.style.marginBottom = '8px';
     el.className = 'card zedit';
     el.innerHTML = `<span class="dot ${z.online?'ok':z.online===false?'bad':''}"></span><div class="zname"><input value="${esc(z.name)}" aria-label="Zone name"><small class="mute">${z.ip}${z.info?` · ${z.info.leds.count} bulbs`:''}${z.online===false?' · offline':''}</small></div><button class="iconbtn" title="Remove" aria-label="Remove ${esc(z.name)}">${ICON.trash}</button>`;
-    el.querySelector('input').onchange = e => { z.name = e.target.value || z.ip; saveZones(); renderZones(); };
+    el.querySelector('input').onchange = e => { z.name = e.target.value.trim() || z.ip; saveZones(); renderZones(); renderPvDots(); if (z.online) saveHouse(z, {name:z.name}); };
     el.querySelector('button').onclick = () => { if (confirm(`Remove ${z.name}?`)){ zones.splice(i,1); saveZones(); renderAll(); } };
     $('#zoneEdit').appendChild(el);
   });
@@ -1169,6 +1219,99 @@ $('#addZone').onclick = async () => {
   const ip = $('#newIp').value.trim(); if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return toast('Enter an IP like 192.168.1.50');
   const z = {ip, name:ip, sel:true, presets:{}}; zones.push(z); saveZones(); $('#newIp').value = '';
   await loadZone(z); renderAll(); toast(z.online ? 'Zone added' : 'Added, but it isn\'t responding');
+};
+
+/* ---------- finding lights ----------
+   WLED controllers announce themselves on the Wi-Fi as _wled._tcp; the Android app listens for that and
+   calls foundLight(ip). As a backup (and in a browser) we ask every address on the home network for
+   /json/info and keep the ones that answer like WLED. */
+const isWled = i => !!(i && (i.brand === 'WLED' || (i.ver && i.leds && typeof i.leds.count === 'number')));
+async function probe(ip, timeout = 1500){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeout);
+  try{ const r = await fetch(`http://${ip}/json/info`, {signal:ctl.signal, cache:'no-store'}); if (!r.ok) return null; const i = await r.json(); return isWled(i) ? i : null; }
+  catch{ return null; } finally{ clearTimeout(t); }
+}
+const net24 = ip => ip.split('.').slice(0, 3).join('.');
+function homeNets(){
+  const out = [];
+  try{ const a = window.Android && Android.wifiIp && Android.wifiIp(); if (/^\d+\.\d+\.\d+\.\d+$/.test(a)) out.push(net24(a)); }catch{}
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) out.push(net24(location.hostname));
+  zones.forEach(z => out.push(net24(z.ip)));
+  // no idea which network we're on: try the usual home router ranges
+  if (!out.length) out.push('192.168.1', '192.168.0', '10.0.0', '192.168.86', '192.168.68', '10.0.1');
+  return [...new Set(out)];
+}
+let finding = null;
+window.foundLight = ip => { if (finding) finding.add(ip); };
+async function findLights(onFound){
+  const seen = new Set(zones.map(z => z.ip)), me = {stopped:false};
+  const report = (ip, i) => { if (!me.stopped) onFound(ip, i); };
+  me.add = async ip => { if (me.stopped || seen.has(ip)) return; seen.add(ip); const i = await probe(ip, 3000); if (i) report(ip, i); };
+  finding = me;
+  try{ if (window.Android && Android.discover) Android.discover(); }catch{}
+  const ips = homeNets().flatMap(n => Array.from({length:254}, (_, k) => `${n}.${k + 1}`));
+  let next = 0;
+  await Promise.all(Array.from({length:48}, async () => {
+    while (!me.stopped && next < ips.length){
+      const ip = ips[next++]; if (seen.has(ip)) continue;
+      const i = await probe(ip);
+      if (i && !seen.has(ip)){ seen.add(ip); report(ip, i); }
+    }
+  }));
+  await sleep(1500); // give the last announcements a moment
+  if (finding === me) finding = null;
+  return me;
+}
+let found = [];
+function updFindAdd(){
+  const n = found.filter(f => f.on).length;
+  $('#findAdd').disabled = !n; $('#findAdd').textContent = n > 1 ? `Add ${n} zones` : 'Add';
+}
+async function openFind(){
+  if (finding) finding.stopped = true;
+  found = []; $('#findList').innerHTML = ''; updFindAdd();
+  $('#findTitle').textContent = 'Looking for lights…';
+  $('#findMsg').textContent = 'This phone needs to be on the same Wi-Fi as your lights. It takes up to half a minute.';
+  $('#findSheet').hidden = false;
+  const me = await findLights((ip, info) => {
+    const f = {ip, info, name:`Zone ${zones.length + found.length + 1}`, on:true}; found.push(f);
+    const el = document.createElement('div'); el.className = 'card found';
+    el.innerHTML = `<input type="checkbox" checked aria-label="Add this one"><div style="flex:1;min-width:0"><input type="text" value="${esc(f.name)}" aria-label="Zone name"><small class="mute">${ip} · ${info.leds.count} bulbs</small></div>`;
+    const [cb, tx] = el.querySelectorAll('input');
+    cb.onchange = () => { f.on = cb.checked; updFindAdd(); };
+    tx.oninput = () => { f.name = tx.value; f.typed = true; };
+    $('#findList').appendChild(el); updFindAdd();
+    $('#findTitle').textContent = `Found ${found.length} so far…`;
+    // a controller that was set up before already knows its name
+    probeHouse(ip).then(h => { if (h && h.name && !f.typed){ f.name = tx.value = h.name; } f.house = h; });
+  });
+  if (me.stopped || $('#findSheet').hidden) return;
+  $('#findTitle').textContent = found.length ? `Found ${found.length} light controller${found.length > 1 ? 's' : ''}` : 'No lights found';
+  $('#findMsg').textContent = found.length
+    ? 'Give each zone a name you\'ll recognize, like Front or Back yard.'
+    : 'Check that this phone is on your home Wi-Fi and the lights have power, then try again. You can also add one by its address in Setup.';
+  if (!found.length){ $('#findAdd').disabled = false; $('#findAdd').textContent = 'Try again'; }
+}
+async function probeHouse(ip){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+  try{ const r = await fetch(`http://${ip}/house.json`, {signal:ctl.signal, cache:'no-store'}); return r.ok ? await r.json() : null; }
+  catch{ return null; } finally{ clearTimeout(t); }
+}
+function closeFind(){ $('#findSheet').hidden = true; if (finding) finding.stopped = true; }
+$('#findCancel').onclick = closeFind;
+$('#findSheet').onclick = e => { if (e.target.id === 'findSheet') closeFind(); };
+$('#welcomeGo').onclick = $('#findBtn').onclick = openFind;
+$('#findAdd').onclick = async () => {
+  if (!found.length) return openFind();
+  const ipn = ip => ip.split('.').reduce((a, b) => a * 256 + +b, 0);
+  const pick = found.filter(f => f.on).sort((a, b) => ipn(a.ip) - ipn(b.ip)); closeFind();
+  const added = pick.map(f => {
+    const z = {ip:f.ip, name:(f.name || '').trim() || f.ip, sel:true, mac:f.info.mac, presets:{}, house:f.house || null};
+    zones.push(z); return z;
+  });
+  saveZones(); toast(added.length > 1 ? `Added ${added.length} zones` : 'Zone added');
+  await loadAll();
+  added.forEach(z => { if (z.online && (!z.house || z.house.name !== z.name)) saveHouse(z, {name:z.name}); });
 };
 
 /* ---------- top controls ---------- */
@@ -1425,41 +1568,19 @@ function renderMine(){
 /* ---------- live preview ----------
    WLED's /json/live returns the color every bulb is showing right now (sampled down on long runs).
    We draw each zone along a simple outline: the front roofline, and a straight run for the patio. */
-/* The front is traced from a photo of the house (857 px wide, roof peak at y 765, garage bottom at 1230)
-   and scaled into the top of the canvas. "runs" are the light lines; bulbs are spread along them by length. */
-const PH = (x, y) => [.02 + x / 857 * .96, .04 + (y - 765) / 465 * .85];
-const PHR = (x1, y1, x2, y2) => [PH(x1, y1), PH(x2, y1), PH(x2, y2), PH(x1, y2)];
-const SHAPES = {
-  house: {
-    runs: [
-      // straightened: the photo was taken at an angle, so eaves are drawn level and gables symmetric
-      [PH(62,812), PH(177,775), PH(292,812), PH(470,812)],   // upper left gable and the eave behind it
-      [PH(420,885), PH(608,790), PH(796,885)],               // big right gable
-      [PH(488,885), PH(612,822), PH(736,885)],               // small gable inside it
-      [PH(0,956), PH(857,956)],                              // porch and garage eave
-    ],
-    body: [
-      [PH(78,817), PH(177,782), PH(276,817), PH(470,817), PH(608,797), PH(772,885), PH(772,952), PH(78,952)], // upper story
-      [PH(0,960), PH(857,960), PH(857,1230), PH(455,1230), PH(455,1112), PH(0,1112)],                         // ground floor
-    ],
-    holes: [
-      PHR(538,1062,857,1230),                                          // garage door
-      PHR(325,995,415,1105),                                           // front door
-      PHR(132,983,260,1066),                                           // front window
-      PHR(150,832,258,915), PHR(350,858,398,915), PHR(522,880,585,945), PHR(632,885,695,948), // upstairs windows
-    ],
-    label: [.03, .975],
-  },
-  // Back Patio: drawn generically for now (back wall, patio cover, slider door) until traced from a photo
-  patio: {
-    runs: [[[.06,.34],[.94,.34]]],
-    body: [[[.06,.36],[.94,.36],[.94,.92],[.06,.92]]],
-    holes: [[[.14,.50],[.40,.50],[.40,.92],[.14,.92]], [[.58,.50],[.82,.50],[.82,.72],[.58,.72]]],
-    label: [.06, .985],
-  },
+/* A zone's drawing comes from /house.json on its controller (traced from a photo of that house).
+   Without one, a simple house: the lights run along the eaves and up and over the gable.
+   "runs" are the light lines; bulbs are spread along them by length. */
+const PLAIN_HOUSE = {
+  runs: [[[.04,.42],[.30,.42],[.50,.13],[.70,.42],[.96,.42]]],
+  body: [[[.08,.44],[.30,.44],[.50,.17],[.70,.44],[.92,.44],[.92,.94],[.08,.94]]],
+  holes: [[[.44,.70],[.56,.70],[.56,.94],[.44,.94]], [[.16,.56],[.31,.56],[.31,.73],[.16,.73]], [[.69,.56],[.84,.56],[.84,.73],[.69,.73]]],
+  label: [.06, .985],
 };
-const shapeFor = (z, i) => z.ip === '192.168.1.235' ? SHAPES.house : z.ip === '192.168.1.120' ? SHAPES.patio
-  : i === 0 ? SHAPES.house : SHAPES.patio;
+const shapeFor = z => {
+  const sh = z.house && z.house.shape;
+  return sh && Array.isArray(sh.runs) && sh.runs.length ? {body:null, holes:[], label:[.03,.975], ...sh} : PLAIN_HOUSE;
+};
 /* one zone on the preview at a time: swipe or tap the house to flip, or tap a zone pill */
 let pvView = 0;
 function showView(i, dir){
@@ -1516,7 +1637,7 @@ function drawPv(){
     if (!all && zi !== pvView) return;
     const h = all ? H / zones.length : H;
     const dpr = window.devicePixelRatio || 1; cx.setTransform(dpr, 0, 0, dpr, 0, all ? zi * h * dpr : 0);
-    const sh = shapeFor(z, zi);
+    const sh = shapeFor(z);
     const dm = designMode();
     const leds = dm ? (z.sel ? designFrame(Math.min(400, (z.info && z.info.leds.count) || 150), performance.now() / 1000) : null) : z.live;
     // the house: faint walls, washed with the lights' average color; windows and doors darker
@@ -1650,6 +1771,7 @@ let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList
 // offer the APK on Android browsers, but not inside the APK itself (which loads from file://)
 if (/Android/i.test(navigator.userAgent) && location.protocol !== 'file:') $('#apkBox').style.display = '';
 loadAll();
+if (!zones.length && !WIDGET) setTimeout(openFind, 700);
 setInterval(() => { if (!document.hidden) refreshStates(); }, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStates(); });
 </script>

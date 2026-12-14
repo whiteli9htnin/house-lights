@@ -1,10 +1,14 @@
 # House Lights
 
-A phone app and web page for the WLED permanent lights on the house (Front of House + Back Patio controllers).
+A phone app and web page for permanent house lights that run on WLED controllers. It works for any house: on first run it finds the controllers on the Wi-Fi and asks you to name each zone.
 
 - `lights.htm` - the whole app in one file. It is also served from each controller at `/lights.htm`; `?widget` gives the Home Assistant dashboard card.
 - `android/` - a small WebView wrapper that bundles `lights.htm` and updates itself from this repo's GitHub Releases.
 - `release.sh 1.12 "What changed"` - builds, signs, copies to the controllers and publishes a release.
+
+Each controller keeps a small `/house.json` with its zone name and, optionally, a drawing of the house
+(`{"v":1, "name":"Front", "shape":{"runs":[...], "body":[...], "holes":[...], "label":[x,y]}}`, points from 0 to 1;
+`"ha":true` means Home Assistant runs the calendar). Without a drawing the app shows a simple house.
 
 Design follows the "Liquid Glass Dark" style guide.
 

@@ -1,6 +1,18 @@
 package com.houselights.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.webkit.GeolocationPermissions;
+import android.webkit.WebChromeClient;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.ArrayDeque;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -34,6 +46,16 @@ public class MainActivity extends Activity {
         // The bundled page talks to the WLED controllers on the home network over plain HTTP.
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setGeolocationEnabled(true);
+        // "Use my location" for sunset times: ask Android for rough location the first time
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) { cb.invoke(origin, true, false); return; }
+                geoCb = cb; geoOrigin = origin;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 7);
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -69,7 +91,65 @@ public class MainActivity extends Activity {
     };
     private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
 
+    private GeolocationPermissions.Callback geoCb; private String geoOrigin;
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == 7 && geoCb != null) { geoCb.invoke(geoOrigin, res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED, false); geoCb = null; }
+    }
+
+    /* Finding lights: WLED controllers announce themselves as _wled._tcp. Each one found is resolved to its
+       address (one at a time; Android allows only one resolve at once) and handed to the page. */
+    private NsdManager nsd;
+    private NsdManager.DiscoveryListener disc;
+    private final ArrayDeque<NsdServiceInfo> queue = new ArrayDeque<>();
+    private boolean resolving;
+    private int nsdRun;
+    private void startNsd() {
+        if (nsd == null) nsd = (NsdManager) getSystemService(NSD_SERVICE);
+        stopNsd();
+        final int run = ++nsdRun;
+        disc = new NsdManager.DiscoveryListener() {
+            public void onDiscoveryStarted(String t) {}
+            public void onDiscoveryStopped(String t) {}
+            public void onStartDiscoveryFailed(String t, int e) {}
+            public void onStopDiscoveryFailed(String t, int e) {}
+            public void onServiceLost(NsdServiceInfo i) {}
+            public void onServiceFound(NsdServiceInfo i) { synchronized (queue) { queue.add(i); } resolveNext(); }
+        };
+        try { nsd.discoverServices("_wled._tcp", NsdManager.PROTOCOL_DNS_SD, disc); } catch (Exception e) { disc = null; return; }
+        web.postDelayed(() -> { if (run == nsdRun) stopNsd(); }, 25000);
+    }
+    private void stopNsd() {
+        if (disc != null) { try { nsd.stopServiceDiscovery(disc); } catch (Exception ignored) {} disc = null; }
+    }
+    private void resolveNext() {
+        NsdServiceInfo next;
+        synchronized (queue) { if (resolving || queue.isEmpty()) return; resolving = true; next = queue.poll(); }
+        try {
+            nsd.resolveService(next, new NsdManager.ResolveListener() {
+                public void onResolveFailed(NsdServiceInfo i, int e) { done(); }
+                public void onServiceResolved(NsdServiceInfo i) {
+                    InetAddress h = i.getHost();
+                    if (h instanceof Inet4Address) js("window.foundLight&&foundLight('" + h.getHostAddress() + "')");
+                    done();
+                }
+                void done() { synchronized (queue) { resolving = false; } resolveNext(); }
+            });
+        } catch (Exception e) { synchronized (queue) { resolving = false; } }
+    }
+
     class Bridge {
+        @JavascriptInterface public void discover() { runOnUiThread(MainActivity.this::startNsd); }
+        // this phone's address on the Wi-Fi, so the page knows which addresses to check
+        @JavascriptInterface public String wifiIp() {
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                LinkProperties lp = cm.getLinkProperties(cm.getActiveNetwork());
+                for (LinkAddress a : lp.getLinkAddresses())
+                    if (a.getAddress() instanceof Inet4Address && !a.getAddress().isLoopbackAddress()) return a.getAddress().getHostAddress();
+            } catch (Exception ignored) {}
+            return "";
+        }
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "0"; }
         }
@@ -88,6 +168,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(dlDone); } catch (Exception ignored) {}
+        stopNsd();
         super.onDestroy();
     }
 
