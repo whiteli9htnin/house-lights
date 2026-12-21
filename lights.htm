@@ -415,9 +415,11 @@ details[open] > :not(summary){animation:pin .3s var(--ease)}
   <div class="sub"><button class="iconbtn" data-go="home" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button><h1>Setup</h1></div>
   <h2>Zones</h2>
   <div id="zoneEdit"></div>
+  <div id="findBox">
   <div class="row" style="margin-top:8px"><button class="primary grow" id="findBtn">Find lights on my Wi-Fi</button></div>
   <p class="mute" style="margin:12px 4px 6px">Or add one by its address</p>
   <div class="row"><input id="newIp" class="grow" placeholder="192.168.1.50" inputmode="decimal"><button id="addZone">Add</button></div>
+  </div>
   <div id="apkBox" style="display:none">
     <h2>Android app</h2>
     <div class="card"><a id="apkLink" href="/HouseLights.apk" download="HouseLights.apk"><button class="primary" style="width:100%">Download Android app</button></a>
@@ -461,8 +463,9 @@ const LS = {
 // Nothing about any one house is built in: zones are found on the Wi-Fi (see "finding lights") and
 // each controller keeps its own name and house drawing in /house.json, so they survive a reinstall.
 let zones = LS.get('zones', null) || [];
+const HOSTED = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname);
 // When the page is served from a controller, make sure that controller is listed.
-if (/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) && !zones.some(z => z.ip === location.hostname))
+if (HOSTED && !zones.some(z => z.ip === location.hostname))
   zones.unshift({ip:location.hostname, name:'This controller', sel:true});
 zones.forEach(z => { z.online = undefined; z.state = null; z.info = null; z.presets = {}; });
 const saveZones = () => LS.set('zones', zones.map(({ip,name,sel,mac}) => ({ip,name,sel,mac})));
@@ -475,6 +478,13 @@ const primary = () => active()[0] || zones.find(z => z.online) || zones[0];
    switches that zone to the relay, and switches back once the home network answers again. */
 let REMOTE = LS.get('remote', null);
 const mustRelay = location.protocol === 'https:';
+/* A private link is this page served by the relay, https://<pc>/lights/app#k=<key>. The key stays in the
+   address on purpose: an iPhone Home Screen icon opens that address but starts with empty storage. */
+if (mustRelay){
+  const k = (location.hash.match(/^#k=([\w-]{32,})$/) || [])[1];
+  if (k){ REMOTE = {url:location.origin + location.pathname.replace(/\/app\/?$/, ''), key:k}; LS.set('remote', REMOTE); }
+}
+let linkMsg = '';
 const zurl = (z, path) => z.remote ? `${REMOTE.url}/z/${z.ip}${path}` : `http://${z.ip}${path}`;
 const anyRemote = () => zones.some(z => z.remote && z.online);
 async function api1(z, path, body, timeout){
@@ -565,7 +575,7 @@ async function loadHouse(z){
     const h = await api(z, '/house.json', undefined, 5000);
     if (!h || typeof h !== 'object') return;
     z.house = h;
-    if (h.name && (!z.name || z.name === z.ip || /^Zone \d+$/.test(z.name))){ z.name = h.name; saveZones(); }
+    if (h.name && (!z.name || z.name === z.ip || /^(Zone \d+|This controller)$/.test(z.name))){ z.name = h.name; saveZones(); }
     renderZones(); renderPvDots(); renderSchedNote();
   }catch{ z.house = z.house || null; }
 }
@@ -574,10 +584,39 @@ async function saveHouse(z, patch){
   const h = {v:1, ...(z.house || {}), ...patch};
   try{ await uploadFile(z, 'house.json', JSON.stringify(h)); z.house = h; }catch{}
 }
+const newZone = ip => ({ip, name:`Zone ${zones.length + 1}`, sel:true, presets:{}});
+// a private link: the relay says which controllers this house has
+async function zonesFromLink(){
+  linkMsg = '';
+  if (!REMOTE){ linkMsg = 'This link is missing its key. Ask for the full link'; return; }
+  try{
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch(REMOTE.url + '/ping', {headers:{'X-Key':REMOTE.key}, signal:ctl.signal}); clearTimeout(t);
+    if (r.status === 403){ linkMsg = 'This link no longer works. Ask for a new one'; return; }
+    const ips = r.ok ? (await r.json()).zones || [] : [];
+    if (!zones.length && ips.length){ ips.forEach(ip => zones.push(newZone(ip))); saveZones(); }
+  }catch{}
+  if (!zones.length) linkMsg = 'Can\'t reach lights. Is the home PC on?';
+}
+// first open from a controller's own page: it knows the other controllers on the network (WLED's node list)
+async function zonesFromNodes(){
+  if (!HOSTED || LS.get('nodesDone', false) || zones.length !== 1 || !zones[0].online) return;
+  try{
+    const r = await api(zones[0], '/json/nodes', undefined, 4000);
+    const ips = (r.nodes || []).map(n => n.ip).filter(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && !zones.some(z => z.ip === ip));
+    if (!ips.length) return;
+    const add = ips.map(ip => { const z = newZone(ip); zones.push(z); return z; });
+    LS.set('nodesDone', true); saveZones();
+    await Promise.all(add.map(z => loadZone(z)));
+  }catch{}
+}
 async function loadAll(){
+  if (mustRelay && (!zones.length || linkMsg)) await zonesFromLink();
   if (!zones.length){ renderAll(); return; }
   $('#status').innerHTML = '<b>Connecting…</b>&nbsp;';
-  await Promise.all(zones.map(loadZone));
+  await Promise.all(zones.map(z => loadZone(z)));
+  await zonesFromNodes();
+  if (mustRelay && !zones.some(z => z.online)) await zonesFromLink();
   renderAll();
 }
 async function refreshStates(){
@@ -646,11 +685,12 @@ function renderStatus(){
   const lit = active().some(a => isLit(a.state));
   $('#power').classList.toggle('lit', lit);
   $('#hello').textContent = greeting();
-  $('#welcome').hidden = zones.length > 0; document.body.classList.toggle('nolights', !zones.length && !WIDGET);
+  $('#welcome').hidden = zones.length > 0 || mustRelay; document.body.classList.toggle('nolights', !zones.length && !WIDGET);
+  if (linkMsg){ $('#status').textContent = linkMsg; updateAmbient(); return; }
   if (!zones.length){ $('#status').textContent = 'No lights set up yet'; updateAmbient(); return; }
   if (!s){ $('#status').textContent = zones.some(z => z.online) ? 'No zones selected' : (REMOTE ? 'Can\'t reach lights. Is the home PC on?' : 'Can\'t reach lights. To use them away from home, see Setup'); updateAmbient(); return; }
   const name = presetName(z, s.ps);
-  $('#status').textContent = (lit ? `On · ${name || 'Custom'}` : 'Off') + (anyRemote() ? ' · away from home' : '');
+  $('#status').textContent = (lit ? `On · ${name || 'Custom'}` : 'Off') + (anyRemote() && !mustRelay ? ' · away from home' : '');
   if (document.activeElement !== $('#bri')) $('#bri').value = s.bri;
   $('#briv').textContent = Math.round(s.bri / 2.55) + '%';
   updateAmbient(); fillRanges();
@@ -1346,7 +1386,9 @@ function renderRemote(){
   $('#remDot').className = 'dot ' + (REMOTE ? 'ok' : '');
   $('#remPair').style.display = REMOTE ? 'none' : '';
   $('#remTitle').textContent = !REMOTE ? 'Not set up yet' : away ? 'Connected through your home PC' : 'Ready';
-  $('#remMsg').textContent = !REMOTE ? 'Open the app once on home Wi-Fi, or paste a setup code below.'
+  $('#findBox').hidden = mustRelay; // this link can only reach this house's lights, through the PC
+  $('#remMsg').textContent = mustRelay ? 'This link works at home and away. The home PC needs to stay on.'
+    : !REMOTE ? 'Open the app once on home Wi-Fi, or paste a setup code below.'
     : away ? 'You\'re away from home Wi-Fi. Everything still works; the house picture may update a bit slower.'
     : 'Off Wi-Fi, the app connects through your home PC automatically. The PC needs to stay on.';
 }
@@ -1373,7 +1415,7 @@ function renderSettings(){
     el.className = 'card zedit';
     el.innerHTML = `<span class="dot ${z.online?'ok':z.online===false?'bad':''}"></span><div class="zname"><input value="${esc(z.name)}" aria-label="Zone name"><small class="mute">${z.ip}${z.info?` · ${z.info.leds.count} bulbs`:''}${z.online===false?' · offline':''}</small></div><button class="iconbtn" title="Remove" aria-label="Remove ${esc(z.name)}">${ICON.trash}</button>`;
     el.querySelector('input').onchange = e => { z.name = e.target.value.trim() || z.ip; saveZones(); renderZones(); renderPvDots(); if (z.online) saveHouse(z, {name:z.name}); };
-    el.querySelector('button').onclick = () => { if (confirm(`Remove ${z.name}?`)){ zones.splice(i,1); saveZones(); renderAll(); } };
+    el.querySelector('button').onclick = () => { if (confirm(`Remove ${z.name}?`)){ zones.splice(i,1); saveZones(); LS.set('nodesDone', true); renderAll(); } };
     $('#zoneEdit').appendChild(el);
   });
   $('#advLinks').innerHTML = zones.map(z => `<a href="http://${z.ip}/" target="_blank" style="color:var(--acc)">${esc(z.name)}</a>`).join('');
@@ -1932,9 +1974,9 @@ setTimeout(() => checkUpdate(false), 2500);
 let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1800); }
 
 // offer the APK on Android browsers, but not inside the APK itself (which loads from file://)
-if (/Android/i.test(navigator.userAgent) && location.protocol !== 'file:') $('#apkBox').style.display = '';
+if (/Android/i.test(navigator.userAgent) && location.protocol === 'http:') $('#apkBox').style.display = '';
 loadAll();
-if (!zones.length && !WIDGET) setTimeout(openFind, 700);
+if (!zones.length && !WIDGET && !mustRelay) setTimeout(openFind, 700);
 setInterval(() => { if (!document.hidden) refreshStates(); }, 8000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStates(); });
 </script>

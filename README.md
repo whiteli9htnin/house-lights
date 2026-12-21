@@ -25,3 +25,11 @@ It only forwards the app's own controller paths, and every request needs the sec
 `relay.key` (created on first run, never committed). The relay address and key go in
 `remote.json` on each controller; the app reads that file while on home Wi-Fi, then switches
 to the relay by itself whenever the controllers can't be reached directly.
+
+
+### Private links (iPhones, or anyone without the Android app)
+
+The relay also serves the app itself at `https://<pc>.ts.net/lights/app`. A private link is that address plus
+`#k=<key>`; open it in Safari and use Share > Add to Home Screen. Each person gets their own key in
+`guest-keys.json` (`{"name": "key"}`) next to the relay. Delete their line to cut the link off; it takes effect
+right away. The file is never committed. `release.sh` updates the served page.

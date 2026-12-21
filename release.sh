@@ -19,5 +19,7 @@ for ip in 192.168.1.235 192.168.1.120; do   # controllers are slow when busy, so
   [ -n "$ok" ] && echo "$ip: app updated" || echo "$ip: NOT updated - run again when it's online"
 done
 curl -s -m 90 -o /dev/null -F "data=@HouseLights.apk;filename=/HouseLights.apk" http://192.168.1.235/upload && echo "APK copied to Front of House" || true
+# the home PC serves the same page to private links (relay.py /app)
+[ -d "$HOME/HouseLightsRelay" ] && cp lights.htm "$HOME/HouseLightsRelay/lights.htm" && echo "private link: app updated"
 git add -A && git commit -qm "v$VER: $NOTES" && git tag "v$VER" && git push -q origin HEAD --tags
 gh release create "v$VER" HouseLights.apk --title "v$VER - $NOTES" --notes "$NOTES"
